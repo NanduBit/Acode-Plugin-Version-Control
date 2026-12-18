@@ -1,10 +1,18 @@
 <div align="center">
+<img src="https://github.com/user-attachments/assets/8e6dbe9c-332d-45f7-803c-2e020793eec6" width="150">
 
 # GIT SCM with Termux
 
 ![Version](https://img.shields.io/badge/version-3.1.10-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
+
+</div>
+
+> [!Warning]
+> This plugin requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) and AcodeX plugin requires the [axs](https://github.com/bajrangCoder/acodex_server) to be installed and running on [Termux](https://termux.dev) or Directly use it with Acode's builtin terminal backend. (Go to their repo for more information on AcodeX and Termux setup)
+> 
+<div align="center">
 
 **Professional Git integration for Acode Editor**
 
@@ -16,12 +24,16 @@
 
 ## Screenshoots
 
-<div align="center" style="display: flex; overflow-x: auto; gap: 10px; padding: 10px;">
-  <img src="https://raw.githubusercontent.com/NanduBit/acode-plugin-version-control-gitpro/refs/heads/main/screenshot/1.jpg" alt="Source Control" width="300"/>
-  <img src="https://raw.githubusercontent.com/NanduBit/acode-plugin-version-control-gitpro/refs/heads/main/screenshot/2.jpg" alt="File Tree Decorations" width="300"/>
-  <img src="https://raw.githubusercontent.com/NanduBit/acode-plugin-version-control-gitpro/refs/heads/main/screenshot/3.jpg" alt="Branch Management" width="300"/>
-  <img src="https://raw.githubusercontent.com/NanduBit/acode-plugin-version-control-gitpro/refs/heads/main/screenshot/4.jpg" alt="Git Command" width="300"/>
-</div>
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/7167a44c-382a-42f1-8af9-d6355d594302" width="18%" />
+  <img src="https://github.com/user-attachments/assets/e45d081a-88cf-4f1a-baf6-eee731a0e646" width="18%" />
+  <img src="https://github.com/user-attachments/assets/ee98da1b-da42-4cb1-813c-c6bfb4d031f8" width="18%" />
+  <img src="https://github.com/user-attachments/assets/1e7d634e-d751-452c-ad71-3311a97ab36e" width="18%" />
+  <img src="https://github.com/user-attachments/assets/9d13d1d5-c187-4863-94e0-fea36db48243" width="18%" />
+</p>
+
+
+
 
 ## Requirements
 
