@@ -1,6 +1,6 @@
 {
   "$schema": "https://acode.app/schema/plugin/v0.1.0.json",
-  "id": "com.nandubit.acode.git-scm-termux",
+  "id": "com.nandubit.acode.git_scm_termux",
   "name": "GIT SCM with Termux",
   "main": "main.js",
   "version": "3.1.10",
