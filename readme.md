@@ -11,7 +11,8 @@
 
 > [!Warning]
 > This plugin requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) and AcodeX plugin requires the [axs](https://github.com/bajrangCoder/acodex_server) to be installed and running on [Termux](https://termux.dev) or Directly use it with Acode's builtin terminal backend. (Go to their repo for more information on AcodeX and Termux setup)
-> 
+
+
 <div align="center">
 
 **Professional Git integration for Acode Editor**
