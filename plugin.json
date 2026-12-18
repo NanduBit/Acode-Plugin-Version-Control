@@ -4,7 +4,6 @@
   "name": "GIT SCM with Termux",
   "main": "main.js",
   "version": "3.1.10",
-  "repository": "https://github.com/NanduBit/acode-plugin-version-control-gitpro.git",
   "icon": "icon.png",
   "files": [
     "assets/vscode-codicons_source_control.svg",
@@ -27,32 +26,10 @@
   "license": "MIT",
   "changelogs": "changelogs.md",
   "keywords": ["Version Control", "Git", "Source Control", "SCM"],
-  "price": 0,
+  "price": 10,
   "author": {
     "name": "NanduBit",
     "email": "nandufrlol@gmail.com",
     "github": "NanduBit"
-  },
-  "contributors": [
-    {
-      "name": "UnschooledGamer",
-      "github": "UnschooledGamer",
-      "role": "contributor"
-    },
-    {
-      "name": "Victor Elijha",
-      "github": "Victozee26",
-      "role": "contributor"
-    },
-    {
-      "name": "Raunak Raj",
-      "github": "bajrangCoder",
-      "role": "contributor"
-    },
-    {
-      "name": "vamsi-krishna2580",
-      "github": "vamsi-krishna2580",
-      "role": "contributor"
-    }
-  ]
+  }
 }

@@ -1,5 +1,5 @@
 <div align="center">
-<img src="https://github.com/user-attachments/assets/8e6dbe9c-332d-45f7-803c-2e020793eec6" width="150">
+<img src="https://i.postimg.cc/CLhYwcyc/file-00000000ad2c8211bc98ac881bb5c12d.png" width="150">
 
 # GIT SCM with Termux
 
@@ -25,14 +25,12 @@
 ## Screenshoots
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/7167a44c-382a-42f1-8af9-d6355d594302" width="18%" />
-  <img src="https://github.com/user-attachments/assets/e45d081a-88cf-4f1a-baf6-eee731a0e646" width="18%" />
-  <img src="https://github.com/user-attachments/assets/ee98da1b-da42-4cb1-813c-c6bfb4d031f8" width="18%" />
-  <img src="https://github.com/user-attachments/assets/1e7d634e-d751-452c-ad71-3311a97ab36e" width="18%" />
-  <img src="https://github.com/user-attachments/assets/9d13d1d5-c187-4863-94e0-fea36db48243" width="18%" />
+  <img src="https://i.postimg.cc/nXtRRdb2/Screenshot-20261219-003350-Acode.jpg" width="18%" />
+  <img src="https://i.postimg.cc/nXYd6vp2/Screenshot-20261219-003158-Acode.jpg" width="18%" />
+  <img src="https://i.postimg.cc/Bjchdx4w/Screenshot-20261219-003129-Acode.jpg" width="18%" />
+  <img src="https://i.postimg.cc/qNXm984F/Screenshot-20261219-003118-Acode.jpg" width="18%" />
+  <img src="https://i.postimg.cc/5XqPZwbP/Screenshot-20261219-000249-Acode.jpg" width="18%" />
 </p>
-
-
 
 
 ## Requirements
