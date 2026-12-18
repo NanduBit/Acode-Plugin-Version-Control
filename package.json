@@ -1,6 +1,6 @@
 {
   "name": "com.nandubit.acode.git-scm-termux",
-  "version": "3.1.10",
+  "version": "3.9.50",
   "description": "Termux-powered Git source control for Acode",
   "main": "dist/main.js",
   "repository": "https://github.com/NanduBit/acode-plugin-version-control-gitpro",

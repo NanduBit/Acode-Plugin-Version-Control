@@ -3,7 +3,7 @@
 
 # GIT SCM with Termux
 
-![Version](https://img.shields.io/badge/version-3.1.10-blue.svg)
+![Version](https://img.shields.io/badge/version-3.9.50-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
 

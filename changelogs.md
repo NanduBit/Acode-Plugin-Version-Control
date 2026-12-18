@@ -1,5 +1,9 @@
 # ChangeLog
 
+## [3.9.50] - 2026-12-18
+
+- Bump plugin version to 3.9.50.
+
 ## [3.1.10] - 2026-12-18
 
 - Recognize Acode Alpine home folders selected through Acode's own document provider.
