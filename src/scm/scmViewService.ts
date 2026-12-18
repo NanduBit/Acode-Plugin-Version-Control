@@ -3,6 +3,7 @@ import { debounce } from "../base/decorators";
 import { IDisposable } from "../base/disposable";
 import { Emitter, Event } from "../base/event";
 import { config } from "../base/config";
+import { toGitPath } from "../base/executor";
 import { uriToPath } from "../base/uri";
 import { SCMMenus } from "./menus";
 import { ISCMMenus, ISCMProvider, ISCMRepository, ISCMRepositorySelectionMode, ISCMService, ISCMViewService, ISCMViewVisibleRepositoryChangeEvent } from "./types";
@@ -19,7 +20,7 @@ function getRepositoryName(repository: ISCMRepository): string {
     return repository.provider.label;
   }
 
-  const folder = addedFolder.find(f => uriToPath(f.url) === repository.provider.rootUri);
+  const folder = addedFolder.find(f => toGitPath(f.url) === repository.provider.rootUri);
   return folder?.url === repository.provider.rootUri ? folder.title : Url.basename(repository.provider.rootUri) || repository.provider.name;
 }
 

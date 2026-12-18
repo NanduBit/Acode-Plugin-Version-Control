@@ -4,8 +4,9 @@ import { config } from './base/config';
 import { decorationService } from './base/decorationService';
 import { Disposable, IDisposable } from './base/disposable';
 import { Event } from './base/event';
-import { executeCommand, initializeExecutor, isTermuxExecutor } from './base/executor';
+import { checkTermuxConnection, getExecutor, getExecutorBackend, initializeExecutor, isTermuxExecutor } from './base/executor';
 import { FileTreeDecoration } from './base/fileTreeDecoration';
+import { findWorkspaceLocationMismatch } from './base/workspaceLocation';
 import { GitPluginImpl } from './git/api/plugin';
 import { AskPass } from './git/askpass';
 import { CommandCenter } from './git/commands';
@@ -29,6 +30,7 @@ const disposables: IDisposable[] = [];
 
 const defaultGitConfig: IGitConfig = {
 	enabled: true,
+	executionBackend: 'termux',
 	defaultBranchName: 'master',
 	ignoreSubmodules: false,
 	openAfterClone: 'prompt',
@@ -101,7 +103,7 @@ async function destroy() {
 
 async function findShell(logger?: LogOutputChannel): Promise<string | undefined> {
 	try {
-		const result = await executeCommand('command -v bash || command -v sh', true);
+		const result = await getExecutor().execute('which bash || which sh', true);
 		const shell = result.trim().split(/\r?\n/)[0]?.trim();
 		return shell || undefined;
 	} catch (err) {
@@ -111,18 +113,21 @@ async function findShell(logger?: LogOutputChannel): Promise<string | undefined>
 }
 
 async function createModel(logger: LogOutputChannel, disposables: IDisposable[], ctx?: Acode.PluginContext | null): Promise<Model> {
-	const termux = isTermuxExecutor();
+	const backend = getExecutorBackend();
+	if (!backend) {
+		throw new Error('Git executor is not initialized.');
+	}
+	const termux = backend === 'termux';
 	const [shell, info] = await Promise.all([
 		termux ? undefined : findShell(logger),
 		findGit()
 	]);
 
-	logger.info(`[main] Using ${termux ? 'AcodeX Termux' : 'Acode Executor'} for Git commands`);
+	logger.info(`[main] Using ${backend === 'termux' ? 'AcodeX Termux' : 'Acode Alpine'} for Git commands`);
 	logger.info(`[main] Using git "${info.version}" from "${info.path}"`);
 
 	const rootPath = Url.join(ALPINE_HOME, '.vcgit');
-
-	let ipcServer: IIPCServer | undefined = undefined;
+	let ipcServer: IIPCServer | undefined;
 	if (!termux) {
 		try {
 			ipcServer = await createIPCServer(rootPath, logger);
@@ -140,19 +145,16 @@ async function createModel(logger: LogOutputChannel, disposables: IDisposable[],
 			gitEditor.setupScript()
 		]);
 	}
-	disposables.push(askpass);
-	disposables.push(gitEditor);
+	disposables.push(askpass, gitEditor);
 
-	const environment = {
-		...(termux ? {} : askpass.getEnv()),
-		...(termux ? { GIT_EDITOR: 'true' } : gitEditor.getEnv()),
-		...ipcServer?.getEnv()
-	};
+	const environment = termux
+		? { GIT_EDITOR: 'true' }
+		: { ...askpass.getEnv(), ...gitEditor.getEnv(), ...ipcServer?.getEnv() };
 
 	const git = new Git({
 		gitPath: info.path,
 		version: info.version,
-		shell: shell,
+		shell,
 		env: environment
 	});
 	const model = new Model(git, askpass, logger);
@@ -190,6 +192,14 @@ async function createModel(logger: LogOutputChannel, disposables: IDisposable[],
 	return model;
 }
 
+async function setupDirectory(): Promise<void> {
+	const vcgitFs = fsOperation(`file://${ALPINE_HOME}/.vcgit`);
+	if (!await vcgitFs.exists()) {
+		const homeFs = fsOperation(`file://${ALPINE_HOME}`);
+		await homeFs.createDirectory('.vcgit');
+	}
+}
+
 async function isGitRepository(folder: Acode.Folder): Promise<boolean> {
 	const dotGit = joinUrl(folder.url, '.git');
 
@@ -221,20 +231,14 @@ async function warnAboutMissingGit(): Promise<void> {
 
 	acode.pushNotification(
 		'Git Not Found',
-		'Git not found. Install it or configure it using the "git.path" setting.',
+		isTermuxExecutor()
+			? 'Git was not found in Termux. Install it with "pkg install git", then reload GIT SCM with Termux.'
+			: 'Git was not found in Acode Alpine. Install Git in Acode Alpine, then reload GIT SCM with Termux.',
 		{
 			type: 'warning',
 			autoClose: false
 		}
 	);
-}
-
-async function setupDirectory() {
-	const vcgitFs = fsOperation(`file://${ALPINE_HOME}/.vcgit`);
-	if (!await vcgitFs.exists()) {
-		const homeFs = fsOperation(`file://${ALPINE_HOME}`);
-		await homeFs.createDirectory('.vcgit');
-	}
 }
 
 async function initialize(baseUrl: string, options: Acode.PluginInitOptions): Promise<GitPluginImpl> {
@@ -275,54 +279,134 @@ async function initialize(baseUrl: string, options: Acode.PluginInitOptions): Pr
 	// Initialize Git environment and Model asynchronously in
 	// the background so plugin startup is not blocked.
 	(async () => {
+		App.setContext('git.backendReloadRequired', false);
+		App.setContext('git.termuxConnected', undefined);
 		let backend: 'native' | 'termux';
+		let backendPreference: 'alpine' | 'termux' = 'termux';
 		try {
-			backend = await initializeExecutor();
+			const gitSettings = config.get('vcgit', defaultGitConfig)!;
+			const savedBackend: unknown = gitSettings.executionBackend;
+			backendPreference = savedBackend === 'alpine' ? 'alpine' : 'termux';
+			if (savedBackend !== backendPreference) {
+				await config.update('vcgit', { ...gitSettings, executionBackend: backendPreference });
+			}
+			backend = await initializeExecutor(backendPreference);
+			if (backend === 'native' && !await Terminal.isInstalled()) {
+				throw new Error('Acode Terminal is not installed.');
+			}
+			if (backend === 'native') {
+				await setupDirectory();
+			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
-			acode.pushNotification('AcodeX Termux unavailable', message, {
-				type: 'error',
-				autoClose: false
-			});
-			throw err;
-		}
-
-		if (backend === 'native' && !await Terminal.isInstalled()) {
-			App.setContext('acode.terminalMissing', true);
+			App.setContext('git.executorBackend', backendPreference === 'termux' ? 'termux' : 'unavailable');
+			App.setContext('git.termuxConnected', false);
+			App.setContext('git.termuxMissing', true);
+			logger.warn(`[main] Git executor initialization failed: ${message}`);
 			return;
 		}
+		App.setContext('git.executorBackend', backend);
+		Event.filter(config.onDidChangeConfiguration, e => e.affectsConfiguration('vcgit.executionBackend'))(() => {
+			App.setContext('git.backendReloadRequired', true);
+			gitPlugin.model = undefined;
+			logger.warn('[main] Git backend setting changed. Reload GIT SCM to apply it.');
+		}, null, disposables);
 
-		if (backend === 'native') {
-			await setupDirectory();
-		}
+		let workspaceBackendCompatible = true;
+		const updateWorkspaceBackendState = (): void => {
+			const mismatch = findWorkspaceLocationMismatch(addedFolder, backendPreference);
+			workspaceBackendCompatible = !mismatch;
+			App.setContext('git.workspaceBackendMismatch', !!mismatch);
+			App.setContext('git.workspaceBackendMessage', mismatch?.message);
+			if (mismatch) {
+				logger.warn(`[main] ${mismatch.message}`);
+			}
+		};
+		updateWorkspaceBackendState();
 
-		const gitConfig = config.get('vcgit');
-		const enabled = gitConfig?.enabled ?? true;
+		let modelInitializationStarted = false;
+		const initializeGitModel = async (): Promise<void> => {
+			if (
+				modelInitializationStarted ||
+				!workspaceBackendCompatible ||
+				config.get('vcgit')?.enabled === false ||
+				(backend === 'termux' && App.getContext<boolean>('git.termuxConnected') !== true)
+			) {
+				return;
+			}
 
-		if (!enabled) {
+			modelInitializationStarted = true;
+			try {
+				const model = await createModel(logger, disposables, options.ctx);
+				gitPlugin.model = model;
+			} catch (err: any) {
+				console.warn(err.message);
+				logger.warn(`[main] Failed to create model: ${err}`);
+
+				if (/Git installation not found/.test(err.message || '')) {
+					App.setContext('git.missing', true);
+					warnAboutMissingGit();
+				} else {
+					modelInitializationStarted = false;
+					logger.error(`[main] Git model initialization failed: ${err}`);
+				}
+			} finally {
+				if (options.firstInit) {
+					acode.alert('WARNING', 'Need restart to take full effect');
+				}
+			}
+		};
+
+		App.onDidChangeWorkspaceFolder(() => {
+			updateWorkspaceBackendState();
+			void initializeGitModel();
+		}, null, disposables);
+
+		if (!config.get('vcgit')?.enabled) {
 			const onConfigChange = Event.filter(config.onDidChangeConfiguration, e => e.affectsConfiguration('vcgit'));
 			const onEnabled = Event.filter(onConfigChange, () => config.get('vcgit')?.enabled === true);
-			Event.toPromise(onEnabled).then(async () => gitPlugin.model = await createModel(logger, disposables, options.ctx));
-			return;
+			Event.toPromise(onEnabled).then(() => void initializeGitModel());
 		}
 
-		try {
-			const model = await createModel(logger, disposables, options.ctx);
-			gitPlugin.model = model;
-		} catch (err: any) {
-			console.warn(err.message);
-			logger.warn(`[main] Failed to create model: ${err}`);
+		if (backend === 'termux') {
+			let lastConnectionState: boolean | undefined;
+			let checkingConnection = false;
+			App.setContext('git.termuxConnected', false);
+			App.setContext('git.termuxMissing', true);
 
-			if (!/Git installation not found/.test(err.message || '')) {
-				throw err;
-			}
+			const updateTermuxConnection = async (): Promise<void> => {
+				if (checkingConnection) {
+					return;
+				}
+				checkingConnection = true;
+				try {
+					const result = await checkTermuxConnection();
+					if (result.connected !== lastConnectionState) {
+						lastConnectionState = result.connected;
+						App.setContext('git.termuxConnected', result.connected);
+						App.setContext('git.termuxMissing', !result.connected);
+						if (result.connected) {
+							logger.info('[main] AcodeX Termux (axs) is connected.');
+						} else {
+							logger.warn(`[main] AcodeX Termux (axs) is unavailable: ${result.error ?? 'no response'}`);
+						}
+					}
+					if (result.connected) {
+						void initializeGitModel();
+					}
+				} finally {
+					checkingConnection = false;
+				}
+			};
 
-			App.setContext('git.missing', true);
-			warnAboutMissingGit();
-		} finally {
-			if (options.firstInit) {
-				acode.alert('WARNING', 'Need restart to take full effect');
-			}
+			const connectionMonitor = setInterval(() => {
+				void updateTermuxConnection().catch(err => logger.error(`[main] Termux connection check failed: ${err}`));
+			}, 5000);
+			disposables.push(Disposable.toDisposable(() => clearInterval(connectionMonitor)));
+			await updateTermuxConnection();
+		} else {
+			App.setContext('git.termuxMissing', false);
+			void initializeGitModel();
 		}
 	})().catch(err => {
 		logger.error(`[main] background initialization error: ${err}`);
@@ -359,19 +443,26 @@ function checkGitVersion(info: IGit): void {
 
 function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'Acode Terminal or AcodeX with its Termux backend is required to use Git.',
-		when: () => App.getContext<boolean>('acode.terminalMissing') === true
+		content: 'Termux Git is selected, but AXS is not connected to a Termux shell. In AcodeX, select the `axs` backend and run `axs` in Termux, or select `builtin` if Acode is managing the AXS server. To use Acode Alpine instead, select `alpine` in Git: Execution Backend and reload GIT SCM.',
+		when: () => App.getContext<boolean>('git.termuxMissing') === true
+			&& App.getContext('git.executorBackend') === 'termux'
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'If you would like to use Git features, please enable Git in your [settings](setting:plugin-acode.plugin.version.control.gitpro?%5B%22enabled%22%5D)',
-		when: () => !App.getContext('acode.terminalMissing') && config.get('vcgit')?.enabled === false
+		content: 'Git execution is unavailable. Install or enable Acode Terminal, or configure AcodeX with its Termux (`axs`) backend, then reload GIT SCM.',
+		when: () => App.getContext<boolean>('git.termuxMissing') === true
+			&& App.getContext('git.executorBackend') !== 'termux'
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'In order to use Git features, you can open a folder containing a Git repository or clone from a URL.\n[Open Folder](command:openFolder)\n[Clone Repository](command:git.cloneRecursive)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/dikidjatar/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
+		content: `If you would like to use Git features, please enable Git in your [settings](setting:plugin-${plugin.id}?%5B%22enabled%22%5D)`,
+		when: () => !App.getContext('git.termuxMissing') && config.get('vcgit')?.enabled === false
+	});
+
+	scmViewContainer.registerViewWelcomeContent({
+		content: 'In order to use Git features, you can open a folder containing a Git repository or clone from a URL.\n[Open Folder](command:openFolder)\n[Clone Repository](command:git.cloneRecursive)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
 		when: () => config.get('vcgit')?.enabled === true
-			&& !App.getContext<boolean>('acode.terminalMissing')
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<number>('addedFolderCount', addedFolder.length) === 0
 			&& App.getContext<number>('git.unsafeRepositoryCount') === 0
@@ -379,25 +470,34 @@ function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'Scaning folder for Git repositories...',
+		content: 'Scanning folder for Git repositories...',
 		when: () => config.get('vcgit')?.enabled === true
-			&& !App.getContext<boolean>('acode.terminalMissing')
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<number>('addedFolderCount', addedFolder.length) !== 0
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') !== 'initialized'
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'Install Git, a popular source control system, to track code changes and collaborate with others. Learn more in our [Git guides](https://github.com/dikidjatar/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
+		content: 'Git was not found in Termux. Install it with `pkg install git`, then reload GIT SCM with Termux.',
 		when: () => config.get('vcgit')?.enabled === true
-			&& !App.getContext<boolean>('acode.terminalMissing')
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& App.getContext<boolean>('git.missing') === true
+			&& isTermuxExecutor()
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: "The folder currently open doesn't have a Git repository. You can initialize a repository which will enable source control features powered by Git.\n[Initialize Repository](command:git.init?%5Btrue%5D)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/dikidjatar/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).",
+		content: 'Git was not found in Acode Alpine. Install Git in Acode Alpine, then reload GIT SCM with Termux.',
 		when: () => config.get('vcgit')?.enabled === true
-			&& !App.getContext<boolean>('acode.terminalMissing')
+			&& !App.getContext<boolean>('git.termuxMissing')
+			&& App.getContext<boolean>('git.missing') === true
+			&& !isTermuxExecutor()
+	});
+
+	scmViewContainer.registerViewWelcomeContent({
+		content: "The folder currently open doesn't have a Git repository. You can initialize a repository which will enable source control features powered by Git.\n[Initialize Repository](command:git.init?%5Btrue%5D)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).",
+		when: () => config.get('vcgit')?.enabled === true
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') === 'initialized'
 			&& App.getContext<number>('addedFolderCount', addedFolder.length) !== 0
@@ -407,16 +507,18 @@ function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'A Git repository was found that was previously closed.\n[Reopen Closed Repository](command:git.reopenClosedRepositories)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/dikidjatar/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
+		content: 'A Git repository was found that was previously closed.\n[Reopen Closed Repository](command:git.reopenClosedRepositories)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
 		when: () => config.get('vcgit')?.enabled === true
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') === 'initialized'
 			&& App.getContext<number>('git.closedRepositoryCount', 0) === 1
 	});
 
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'Git repositories were found that were previously closed.\n[Reopen Closed Repositories](command:git.reopenClosedRepositories)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/dikidjatar/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
+		content: 'Git repositories were found that were previously closed.\n[Reopen Closed Repositories](command:git.reopenClosedRepositories)\nTo learn more about how to use Git and source control in Acode [read our docs](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md).',
 		when: () => config.get('vcgit')?.enabled === true
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') === 'initialized'
 			&& App.getContext<number>('git.closedRepositoryCount', 0) > 1
@@ -425,6 +527,7 @@ function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	scmViewContainer.registerViewWelcomeContent({
 		content: 'The detected Git repository is potentially unsafe as the folder is owned by someone other than the current user.\n[Manage Unsafe Repositories](command:git.manageUnsafeRepositories)\nTo learn more about unsafe repositories [read our docs](https://aka.ms/vscode-git-unsafe-repository).',
 		when: () => config.get('vcgit')?.enabled === true
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') === 'initialized'
 			&& App.getContext<number>('git.unsafeRepositoryCount') === 1
@@ -433,6 +536,7 @@ function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	scmViewContainer.registerViewWelcomeContent({
 		content: 'The detected Git repositories are potentially unsafe as the folders are owned by someone other than the current user.\n[Manage Unsafe Repositories](command:git.manageUnsafeRepositories)\nTo learn more about unsafe repositories [read our docs](https://aka.ms/vscode-git-unsafe-repository).',
 		when: () => config.get('vcgit')?.enabled === true
+			&& !App.getContext<boolean>('git.termuxMissing')
 			&& !App.getContext<boolean>('git.missing')
 			&& App.getContext<'initialized' | 'uninitialized'>('git.state') === 'initialized'
 			&& App.getContext<number>('git.unsafeRepositoryCount') > 1
@@ -1031,6 +1135,13 @@ function gitSettings(): Acode.PluginSettings {
 				checkbox: gitConfigs.enabled,
 				text: 'Git: Enabled',
 				info: 'Whether Git is enabled.'
+			},
+			{
+				key: 'executionBackend',
+				value: gitConfigs.executionBackend,
+				select: ['termux', 'alpine'],
+				text: 'Git: Execution Backend',
+				info: 'Choose where Git runs. Termux uses AcodeX with its axs or builtin AXS backend; Acode Alpine uses Acode Terminal. Reload GIT SCM after changing this setting.'
 			},
 			{
 				key: 'defaultBranchName',

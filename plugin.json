@@ -1,10 +1,10 @@
 {
   "$schema": "https://acode.app/schema/plugin/v0.1.0.json",
-  "id": "acode.plugin.version.control.gitpro",
-  "name": "Git SCM",
+  "id": "com.nandubit.acode.git-scm-termux",
+  "name": "GIT SCM with Termux",
   "main": "main.js",
-  "version": "2.10.1",
-  "repository": "https://github.com/dikidjatar/acode-plugin-version-control-gitpro.git",
+  "version": "3.1.10",
+  "repository": "https://github.com/NanduBit/acode-plugin-version-control-gitpro.git",
   "icon": "icon.png",
   "files": [
     "assets/vscode-codicons_source_control.svg",
@@ -29,9 +29,9 @@
   "keywords": ["Version Control", "Git", "Source Control", "SCM"],
   "price": 0,
   "author": {
-    "name": "Diki Djatar",
-    "email": "dikidjatar@gmail.com",
-    "github": "dikidjatar"
+    "name": "NanduBit",
+    "email": "nandufrlol@gmail.com",
+    "github": "NanduBit"
   },
   "contributors": [
     {

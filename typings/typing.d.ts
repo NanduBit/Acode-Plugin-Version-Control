@@ -9,6 +9,7 @@ interface ISCMConfig {
 
 interface IGitConfig {
   readonly enabled: boolean;
+  readonly executionBackend: 'termux' | 'alpine';
   readonly openAfterClone: 'prompt' | 'always' | 'whenNoFolderOpen';
   readonly defaultBranchName: string;
   readonly untrackedChanges: 'mixed' | 'separate' | 'hidden';

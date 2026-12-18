@@ -1,6 +1,6 @@
 # Source Control in Acode
 
-Acode Editor has source control management (SCM) that lets you work with Git and other version control systems directly in your editor. You can install plugin for Git SCM from the [Acode Marketplace](https://acode.app/plugin/acode.plugin.version.control.gitpro).
+Acode Editor has source control management (SCM) that lets you work with Git and other version control systems directly in your editor. You can install GIT SCM with Termux from the [Acode Marketplace](https://acode.app/plugin/com.nandubit.acode.git-scm-termux).
 
 The source control interface provides access to Git functionality through a graphical interface instead of terminal commands. You can perform Git operations like staging changes, committing files, creating branches, and merge without switching to the command line.
 

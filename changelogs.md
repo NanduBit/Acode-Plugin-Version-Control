@@ -1,5 +1,75 @@
 # ChangeLog
 
+## [3.1.10] - 2026-12-18
+
+- Recognize Acode Alpine home folders selected through Acode's own document provider.
+
+## [3.1.9] - 2026-12-18
+
+- Detect whether opened workspace folders are in Termux, Acode Alpine, or shared storage and show backend-specific guidance when a folder does not match the selected backend.
+- Skip repository scanning for folders that are not accessible to the selected backend.
+
+## [3.1.8] - 2026-12-18
+
+- Route Git process execution and repository path handling explicitly by the selected backend, keeping Acode Alpine operations off the Termux AXS executor.
+
+## [3.1.7] - 2026-12-18
+
+- Verify the AXS shell is a real Termux environment before showing Termux Source Control or running Git commands.
+
+## [3.1.6] - 2026-12-18
+
+- Check the Termux AXS connection every five seconds and show reconnect instructions while it is offline.
+- Pause model startup and Git UI while Termux is disconnected; prevent stale backend settings from being used without reloading.
+
+## [3.1.5] - 2026-12-18
+
+- Add a Git execution backend setting with Termux as the default and Acode Alpine as an explicit alternative.
+- Use Acode's original `which git` lookup for Alpine Git detection.
+
+## [3.1.4] - 2026-12-18
+
+- Restore Acode's original native Git shell, authentication, and commit editor setup when Acode Alpine is selected.
+
+## [3.1.3] - 2026-12-18
+
+- Detect whether AcodeX `axs` is actually running in Termux before selecting or displaying Termux.
+- Fall back to Acode Alpine when AcodeX is connected to a non-Termux shell.
+
+## [3.1.2] - 2026-12-18
+
+- Fall back to Acode Alpine when AcodeX Termux (`axs`) is not reachable.
+- Verify the AcodeX shell is actually running in Termux before labeling it as Termux.
+
+## [3.1.1] - 2026-12-18
+
+- Show the active Git command backend in the Source Control header.
+
+## [3.1.0] - 2026-12-18
+
+- Restore Git support through Acode's Alpine executor when AcodeX Termux (`axs`) is not selected.
+
+## [3.0.4] - 2026-12-18
+
+- Give the Termux edition a distinct Acode plugin ID and display name.
+
+## [3.0.3] - 2026-12-18
+
+- Update the extension icon.
+
+## [3.0.2] - 2026-12-18
+
+- Fix opening Termux repositories by querying bare-repository metadata through Git instead of Acode's filesystem.
+
+## [3.0.1] - 2026-12-18
+
+- Fix Termux command execution to change into the requested repository directory before running Git.
+
+## [3.0.0] - 2026-12-18
+
+- Require AcodeX with its Termux (`axs`) backend for all Git commands; Acode Terminal is no longer used as a fallback.
+- Show a Termux connection message in Source Control when AcodeX or its Termux server is unavailable.
+
 ## [2.10.1] - 2026-10-28
 
 - Fix: resolve slow init and app hang on startup

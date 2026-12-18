@@ -3,8 +3,8 @@ import { config } from "../base/config";
 import { debounce, memoize, sequentialize, throttle } from "../base/decorators";
 import { Disposable, IDisposable } from "../base/disposable";
 import { Emitter, Event } from "../base/event";
-import { exec } from "../base/executor";
-import { uriToPath } from "../base/uri";
+import { exec, getExecutorBackend, toGitPath } from "../base/executor";
+import { getWorkspaceLocation, isWorkspaceLocationSupported } from "../base/workspaceLocation";
 import { SourceControl, SourceControlResourceGroup } from "../scm/api/sourceControl";
 import { ApiRepository } from "./api/api1";
 import { CredentialsProvider, PickRemoteSourceOptions, PublishEvent, PushErrorHandler, RemoteSource, RemoteSourceProvider, RemoteSourcePublisher, APIState as State } from "./api/git";
@@ -339,6 +339,11 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
       }
 
       await Promise.all(addedFolder.map(async folder => {
+        const backend = getExecutorBackend() === 'termux' ? 'termux' : 'alpine';
+        if (!isWorkspaceLocationSupported(getWorkspaceLocation(folder.url), backend)) {
+          this.logger.warn(`[Model][scanWorkspaceFolders] Skipping folder in an incompatible location: ${folder.url}`);
+          return;
+        }
         const root = folder.url;
         this.logger.info(`[Model][scanWorkspaceFolders] Workspace folder: ${root}`);
 
@@ -367,7 +372,13 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
         children.push(...await fs(currentFolder.path).lsDir());
 
         if (currentFolder.depth !== 0) {
-          result.push(currentFolder.path);
+          try {
+            if (await fs(joinUrl(currentFolder.path, '.git')).exists()) {
+              result.push(currentFolder.path);
+            }
+          } catch (err) {
+            this.logger.warn(`[Model][traverseWorkspaceFolder] Unable to check Git metadata in '${currentFolder.path}': ${err}`);
+          }
         }
       } catch (err) {
         this.logger.warn(`[Model][traverseWorkspaceFolder] Unable to read workspace folder '${currentFolder.path}': ${err}`);
@@ -387,7 +398,7 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
       }
     }
 
-    return result.map(f => uriToPath(f));
+    return result;
   }
 
   private eventuallyScanPossibleGitRepository(path: string) {
@@ -411,11 +422,11 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
       const openRepositoriesToDispose = removed
         .map(e => this.getOpenRepository(e.url))
         .filter(r => !!r)
-        .filter(r => !addedFolder.some(f => isDescendant(uriToPath(f.url), r.repository.root)));
+        .filter(r => !addedFolder.some(f => isDescendant(toGitPath(f.url), r.repository.root)));
 
       openRepositoriesToDispose.forEach(r => r.dispose());
-      this.logger.info(`[Model][onDidChangeWorkspaceFolders] Workspace folders: [${possibleRepositoryFolders.map(p => uriToPath(p.url)).join(', ')}]`);
-      await Promise.all(possibleRepositoryFolders.map(p => this.openRepository(uriToPath(p.url))));
+      this.logger.info(`[Model][onDidChangeWorkspaceFolders] Workspace folders: [${possibleRepositoryFolders.map(p => toGitPath(p.url)).join(', ')}]`);
+      await Promise.all(possibleRepositoryFolders.map(p => this.openRepository(p.url)));
     } catch (error) {
       this.logger.warn(`[Model][onDidChangeWorkspaceFolders] Error: ${error}`);
     }
@@ -433,13 +444,19 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
       ? this.openRepositories
       : [];
 
-    this.logger.info(`[Model][onDidChangeConfiguration] Workspace folders: [${possibleRepositoryFolders.map(p => uriToPath(p.url)).join(', ')}]`);
-    possibleRepositoryFolders.forEach(p => this.openRepository(uriToPath(p.url)));
+    this.logger.info(`[Model][onDidChangeConfiguration] Workspace folders: [${possibleRepositoryFolders.map(p => toGitPath(p.url)).join(', ')}]`);
+    possibleRepositoryFolders.forEach(p => this.openRepository(p.url));
     openRepositoriesToDispose.forEach(r => r.dispose());
   }
 
   @sequentialize
   async openRepository(repoPath: string, openIfClosed = false): Promise<void> {
+    const backend = getExecutorBackend() === 'termux' ? 'termux' : 'alpine';
+    if (!isWorkspaceLocationSupported(getWorkspaceLocation(repoPath), backend)) {
+      this.logger.warn(`[Model][openRepository] Skipping folder in an incompatible location: ${repoPath}`);
+      return;
+    }
+    repoPath = toGitPath(repoPath);
     this.logger.info(`[Model][openRepository] Repository: ${repoPath}`);
     const existingRepository = await this.getRepositoryExact(repoPath);
     if (existingRepository) {
@@ -692,7 +709,7 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
       if (isGitUri(hint)) {
         path = fromGitUri(hint).path;
       } else {
-        path = uriToPath(hint);
+        path = toGitPath(hint);
       }
 
       outer:

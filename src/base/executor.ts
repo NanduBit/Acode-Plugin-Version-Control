@@ -1,3 +1,5 @@
+import { uriToPath } from "./uri";
+
 export interface ProcessEventMap {
   /**
    * Output from either stdout or stderr.
@@ -150,6 +152,7 @@ interface AcodeXSettings {
 
 interface AcodeXApi {
   execute?: (command: string, withEnter?: boolean) => void;
+  convertAcodeUriToTermReadable?: (path: string) => string | false;
 }
 
 interface TermuxCommandResult {
@@ -158,62 +161,168 @@ interface TermuxCommandResult {
   exitCode: number;
 }
 
-let termuxServerUrl: string | undefined;
+export type ExecutorBackend = 'native' | 'termux';
+export type ExecutorBackendPreference = 'alpine' | 'termux';
 
-export async function initializeExecutor(): Promise<'native' | 'termux'> {
+export interface ExecutorConnectionCheck {
+  connected: boolean;
+  error?: string;
+}
+
+const TERMUX_PREFIX_SUFFIX = '/com.termux/files/usr';
+
+let termuxServerUrl: string | undefined;
+let termuxHome: string | undefined;
+let convertAcodeUriToTermReadable: AcodeXApi['convertAcodeUriToTermReadable'];
+let executorBackend: ExecutorBackend | undefined;
+let termuxEnvironmentVerified = false;
+
+export async function initializeExecutor(preference: ExecutorBackendPreference = 'termux'): Promise<ExecutorBackend> {
+  termuxServerUrl = undefined;
+  termuxHome = undefined;
+  convertAcodeUriToTermReadable = undefined;
+  executorBackend = undefined;
+  termuxEnvironmentVerified = false;
+
+  if (preference === 'alpine') {
+    executorBackend = 'native';
+    return executorBackend;
+  }
+
   const settings = acode.require('settings');
   const acodexSettings = Reflect.get(settings.value, 'bajrangcoder.acodex') as AcodeXSettings | undefined;
-  if (acodexSettings?.terminalBackend === 'builtin') {
-    return 'native';
-  }
 
-  let acodex: AcodeXApi | undefined;
   try {
-    acodex = acode.require('acodex') as AcodeXApi | undefined;
-  } catch (err) {
-    if (acodexSettings) {
-      throw new Error(`AcodeX is configured for Termux but its plugin API is unavailable: ${toError(err).message}`);
+    const host = acodexSettings?.terminalBackend === 'builtin'
+      ? 'localhost'
+      : acodexSettings?.serverHost || 'localhost';
+    const port = acodexSettings?.port ?? 8767;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(`Invalid AcodeX server port: ${port}`);
     }
-    return 'native';
-  }
 
-  if (!acodex || typeof acodex.execute !== 'function') {
-    if (acodexSettings) {
-      throw new Error('AcodeX is configured for Termux but its plugin API is unavailable. Restart Acode and try again.');
+    const baseUrl = new URL(`http://${host}:${port}`).origin;
+    termuxServerUrl = baseUrl;
+    try {
+      const acodex = acode.require('acodex') as AcodeXApi | undefined;
+      convertAcodeUriToTermReadable = acodex?.convertAcodeUriToTermReadable;
+    } catch (err) {
+      console.warn(`[executor] AcodeX API is unavailable; waiting for AXS: ${toError(err).message}`);
     }
-    return 'native';
-  }
-
-  const host = acodexSettings?.serverHost || 'localhost';
-  const port = acodexSettings?.port ?? 8767;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`Invalid AcodeX server port: ${port}`);
-  }
-
-  let baseUrl: string;
-  try {
-    baseUrl = new URL(`http://${host}:${port}`).origin;
-  } catch {
-    throw new Error(`Invalid AcodeX server host: ${host}`);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/status`);
+    executorBackend = 'termux';
+    return executorBackend;
   } catch (err) {
-    throw new Error(`Cannot connect to the AcodeX Termux server at ${baseUrl}: ${toError(err).message}`);
+    termuxServerUrl = undefined;
+    termuxHome = undefined;
+    convertAcodeUriToTermReadable = undefined;
+    throw new Error(`AcodeX Termux is unavailable: ${toError(err).message}`);
+  }
+}
+
+export async function checkTermuxConnection(): Promise<ExecutorConnectionCheck> {
+  if (executorBackend !== 'termux' || !termuxServerUrl) {
+    termuxEnvironmentVerified = false;
+    return { connected: false, error: 'Termux executor is not initialized.' };
   }
 
-  if (!response.ok) {
-    throw new Error(`AcodeX Termux server returned HTTP ${response.status} at ${baseUrl}`);
-  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const settings = acode.require('settings');
+    const acodexSettings = Reflect.get(settings.value, 'bajrangcoder.acodex') as AcodeXSettings | undefined;
+    const terminalBackend = acodexSettings?.terminalBackend;
+    if (terminalBackend !== 'axs' && terminalBackend !== 'builtin') {
+      throw new Error('AcodeX is not configured to use an AXS terminal backend.');
+    }
+    if (terminalBackend === 'builtin') {
+      if (typeof Terminal === 'undefined' || typeof Terminal.isAxsRunning !== 'function') {
+        throw new Error('Acode built-in terminal AXS status API is unavailable.');
+      }
+      if (!await Terminal.isAxsRunning()) {
+        throw new Error('Acode built-in terminal AXS server is not running.');
+      }
+    }
 
-  termuxServerUrl = baseUrl;
-  return 'termux';
+    const acodex = acode.require('acodex') as AcodeXApi | undefined;
+    if (!acodex || typeof acodex.execute !== 'function') {
+      throw new Error('AcodeX plugin API is unavailable.');
+    }
+    convertAcodeUriToTermReadable = acodex.convertAcodeUriToTermReadable;
+
+    const response = await fetch(`${termuxServerUrl}/status`, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`AcodeX server returned HTTP ${response.status}`);
+    }
+
+    const result = await executeTermuxCommand('printf "%s\\n%s" "$PREFIX" "$HOME"', undefined, controller.signal, true);
+    if (result.exitCode !== 0) {
+      throw new Error(result.stderr || `AXS returned exit code ${result.exitCode}`);
+    }
+
+    const [prefix, home] = result.stdout.trim().split(/\r?\n/);
+    if (!prefix?.endsWith(TERMUX_PREFIX_SUFFIX)) {
+      throw new Error(`AXS is connected to a non-Termux shell (PREFIX=${prefix || 'unset'})`);
+    }
+    if (!home?.startsWith('/')) {
+      throw new Error('AXS did not return a valid home directory');
+    }
+
+    termuxHome = home;
+    termuxEnvironmentVerified = true;
+    return { connected: true };
+  } catch (err) {
+    termuxHome = undefined;
+    termuxEnvironmentVerified = false;
+    return { connected: false, error: toError(err).message };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function isTermuxExecutor(): boolean {
-  return termuxServerUrl !== undefined;
+  return executorBackend === 'termux';
+}
+
+export function getExecutorBackend(): ExecutorBackend | undefined {
+  return executorBackend;
+}
+
+export function toGitPath(path: string): string {
+  if (executorBackend !== 'termux') {
+    return uriToPath(path);
+  }
+
+  const isTermuxDocumentUri = path.startsWith('content://com.termux.documents/tree') && path.includes('::');
+  const isPrimaryStorageUri =
+    path.startsWith('file:///storage/emulated/0/') ||
+    path.startsWith('content://com.android.externalstorage.documents/tree/primary');
+  if (!isTermuxDocumentUri && !isPrimaryStorageUri) {
+    return uriToPath(path);
+  }
+  if (!convertAcodeUriToTermReadable) {
+    throw new Error('AcodeX path conversion is unavailable for the selected Termux backend.');
+  }
+
+  const directoryUri = path.endsWith('/') ? path : `${path}/`;
+  const converted = convertAcodeUriToTermReadable(directoryUri);
+  if (typeof converted !== 'string' || converted.length === 0) {
+    throw new Error(`AcodeX could not convert workspace URI to a Termux path: ${path}`);
+  }
+
+  if (converted === '$HOME') {
+    if (!termuxHome) {
+      throw new Error('Termux home directory is unavailable.');
+    }
+    return termuxHome;
+  }
+  if (converted.startsWith('$HOME/')) {
+    if (!termuxHome) {
+      throw new Error('Termux home directory is unavailable.');
+    }
+    return `${termuxHome}${converted.slice('$HOME'.length)}`;
+  }
+
+  return converted;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -235,17 +344,32 @@ function parseTermuxOutput(output: string, marker: string): TermuxCommandResult 
   };
 }
 
-async function executeTermuxCommand(command: string, cwd?: string): Promise<TermuxCommandResult> {
-  if (!termuxServerUrl) {
-    throw new Error('AcodeX Termux execution is not initialized');
+async function executeTermuxCommand(
+  command: string,
+  cwd?: string,
+  signal?: AbortSignal,
+  allowUnverifiedTermux = false
+): Promise<TermuxCommandResult> {
+  if (executorBackend !== 'termux' || !termuxServerUrl) {
+    throw new Error('Termux execution is not the selected or initialized Git backend.');
+  }
+  if (!allowUnverifiedTermux && !termuxEnvironmentVerified) {
+    throw new Error('Git commands are paused until AXS is verified as a Termux shell.');
   }
 
+  const commandInDirectory = cwd
+    ? `cd ${escapeShellArg(toGitPath(cwd))} && ${command}`
+    : command;
+  const guardedCommand = allowUnverifiedTermux
+    ? commandInDirectory
+    : `case "$PREFIX" in */${TERMUX_PREFIX_SUFFIX.slice(1)}) ${commandInDirectory} ;; *) printf '%s\\n' 'AXS is not running inside Termux' >&2; false ;; esac`;
   const marker = `__ACODE_GIT_EXIT_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
-  const taggedCommand = `${command}\n__acode_git_exit=$?\nprintf '\\n${marker}:%s\\n' "$__acode_git_exit"`;
+  const taggedCommand = `${guardedCommand}\n__acode_git_exit=$?\nprintf '\\n${marker}:%s\\n' "$__acode_git_exit"`;
   const response = await fetch(`${termuxServerUrl}/execute-command`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ command: taggedCommand, cwd })
+    body: JSON.stringify({ command: taggedCommand }),
+    signal
   });
 
   let payload: unknown;
@@ -274,8 +398,11 @@ async function executeTermuxCommand(command: string, cwd?: string): Promise<Term
 }
 
 export async function executeCommand(command: string, alpine = true): Promise<string> {
-  if (!termuxServerUrl) {
+  if (executorBackend === 'native') {
     return getExecutor().execute(command, alpine);
+  }
+  if (executorBackend !== 'termux') {
+    throw new Error('Git execution backend is not initialized.');
   }
 
   const result = await executeTermuxCommand(command);
@@ -597,7 +724,10 @@ class TermuxProcess implements Process {
 }
 
 export function spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Process {
-  const process = termuxServerUrl
+  if (!executorBackend) {
+    throw new Error('Git execution backend is not initialized.');
+  }
+  const process = executorBackend === 'termux'
     ? new TermuxProcess(command, args, options)
     : new AcodeProcess(command, args, options);
   process.start().catch(err => {
@@ -607,12 +737,19 @@ export function spawn(command: string, args: string[] = [], options: SpawnOption
 }
 
 export async function exec(command: string, args: string[] = [], options: ExecOptions = {}): Promise<ExecResult> {
+  if (!executorBackend) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'Git execution backend is not initialized.'
+    };
+  }
   const cmd = buildCommand(
     command,
     args,
-    termuxServerUrl ? { ...options, cwd: undefined } : options
+    executorBackend === 'termux' ? { ...options, cwd: undefined } : options
   );
-  const execution = termuxServerUrl
+  const execution = executorBackend === 'termux'
     ? executeTermuxCommand(cmd, options.cwd).then(
       result => result,
       (err): TermuxCommandResult => ({

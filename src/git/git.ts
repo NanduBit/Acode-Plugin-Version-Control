@@ -2,7 +2,6 @@ import { config, ConfigurationChangeEvent } from "../base/config";
 import { Disposable, IDisposable } from "../base/disposable";
 import { Emitter, Event } from "../base/event";
 import * as process from '../base/executor';
-import { uriToPath } from "../base/uri";
 import { Commit as ApiCommit, RefQuery as ApiRefQuery, Worktree as ApiWorktree, Branch, Change, CommitOptions, ForcePushMode, GitErrorCodes, LogOptions, Ref, RefType, Remote, Status } from "./api/git";
 import { LogOutputChannel } from "./logger";
 import { assign, groupBy, isAbsolute, isDescendant, Limiter, Mutable, pathEquals, relativePath, splitInChunks, toFullPath, Versions } from "./utils";
@@ -47,8 +46,20 @@ interface MutableRemote extends Remote {
 
 export async function findGit(): Promise<IGit> {
   try {
-    const path = await process.executeCommand('command -v git', true);
-    const version = await process.executeCommand('git --version', true);
+    let path: string;
+    let version: string;
+    if (process.isTermuxExecutor()) {
+      [path, version] = await Promise.all([
+        process.executeCommand('command -v git', true),
+        process.executeCommand('git --version', true)
+      ]);
+    } else {
+      const executor = process.getExecutor();
+      [path, version] = await Promise.all([
+        executor.execute('which git', true),
+        executor.execute('git --version', true)
+      ]);
+    }
     return { path: path.trim(), version: version.trim().replace(/^git version /, '') };
   } catch (err) {
     throw new Error('Git installation not found.');
@@ -323,10 +334,16 @@ export class Git {
       }
     }
 
-    const rawPath = Url.join(`file://${toFullPath(commonDotGitPath ?? dotGitPath)}`, 'config');
-    const raw = await fs(rawPath).readFile('utf-8');
-    const coreSections = GitConfigParser.parse(raw).find(s => s.name === 'core');
-    const isBare = coreSections?.properties['bare'] === 'true';
+    let isBare: boolean;
+    if (process.isTermuxExecutor()) {
+      const bareResult = await this.exec(repositoryPath, ['rev-parse', '--is-bare-repository']);
+      isBare = bareResult.stdout.trim() === 'true';
+    } else {
+      const rawPath = Url.join(`file://${toFullPath(commonDotGitPath ?? dotGitPath)}`, 'config');
+      const raw = await fs(rawPath).readFile('utf-8');
+      const coreSections = GitConfigParser.parse(raw).find(s => s.name === 'core');
+      isBare = coreSections?.properties['bare'] === 'true';
+    }
 
     return {
       isBare,
@@ -353,7 +370,7 @@ export class Git {
 
     const _cwd = this.getCwd(options);
     if (_cwd) {
-      options.cwd = cwd;
+      options.cwd = _cwd;
     }
 
     return await process.exec(this.path, args, options) as IExecutionResult;
@@ -443,7 +460,7 @@ export class Git {
     const cwd = options.cwd;
     if (typeof cwd === 'undefined') return cwd;
 
-    return uriToPath(cwd);
+    return process.toGitPath(cwd);
   }
 
   private log(output: string): void {
