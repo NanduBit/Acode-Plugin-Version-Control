@@ -47,8 +47,8 @@ interface MutableRemote extends Remote {
 
 export async function findGit(): Promise<IGit> {
   try {
-    const path = await process.getExecutor().execute('which git', true);
-    const version = await process.getExecutor().execute('git --version', true);
+    const path = await process.executeCommand('command -v git', true);
+    const version = await process.executeCommand('git --version', true);
     return { path: path.trim(), version: version.trim().replace(/^git version /, '') };
   } catch (err) {
     throw new Error('Git installation not found.');
@@ -451,7 +451,8 @@ export class Git {
   }
 
   async addSafeDirectory(repositoryPath: string): Promise<void> {
-    await this.exec('/home', ['config', '--global', '--add', 'safe.directory', repositoryPath]);
+    const cwd = process.isTermuxExecutor() ? '' : '/home';
+    await this.exec(cwd, ['config', '--global', '--add', 'safe.directory', repositoryPath]);
     return;
   }
 }

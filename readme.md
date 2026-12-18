@@ -12,7 +12,7 @@
 
 </div>
 
-**Git SCM v2** is a complete rewrite that communicates directly with the native Git binary installed on your system, providing full Git compatibility. This plugin executes real Git commands through Acode's Executor API, ensuring 100% Git compatibility. Unlike JavaScript-based solutions (isomorphic-git), this plugin communicates directly with your system Git installation for full compatibility and optimal performance.
+**Git SCM v2** communicates directly with a native Git binary. It uses Acode's Executor API by default and can use the Termux shell from AcodeX when AcodeX is configured to use its Termux (`axs`) backend.
 
 ## Screenshoots
 
@@ -25,18 +25,27 @@
 
 ## Requirements
 
-**Git** must be installed on your system and Acode latest version with Terminal and Executor API support:
+### Acode Terminal
+
+Install Git in Acode Terminal's Alpine environment:
 
 ```bash
 apk add git
 ```
 
-### SSH (Required for GitHub / SSH remotes)
+### AcodeX Termux backend
 
-> Alpine Linux ships with **Dropbear SSH** by default, which conflicts with OpenSSH and causes Git authentication issues.
-> This plugin requires **OpenSSH** for full compatibility.
+Install Git and OpenSSH in Termux, grant storage access if your workspace is in shared storage, and start the AcodeX server:
 
-After installation, generate and configure your SSH keys normally.
+```bash
+pkg install git openssh
+termux-setup-storage
+axs
+```
+
+With AcodeX installed and configured to use its Termux (`axs`) backend, Git SCM detects the running server and executes Git commands there. The AcodeX server must be running; its configured host and port are read from AcodeX settings. Restart Acode after changing the AcodeX terminal backend.
+
+The AcodeX server's command API is non-interactive, buffers output, and terminates commands after 30 seconds. Git progress is therefore not streamed, and Git SCM's integrated username/password and editor prompts are unavailable in this mode. Configure credentials and SSH keys in Termux before using authenticated remotes. For commands that require interactive input or may exceed the server timeout, use Acode Terminal instead.
 
 ## Features
 
@@ -56,7 +65,7 @@ The plugin follows a **Shell → Parse → Render** workflow. The same architect
 
 | Stage      | Responsibility                                            |
 | ---------- | --------------------------------------------------------- |
-| **Shell**  | Execute Git commands via Acode Executor API               |
+| **Shell**  | Execute Git commands via Acode Executor or AcodeX/Termux  |
 | **Parse**  | Process stdout/stderr into internal models                |
 | **Render** | Display models in UI (resource state, decorations, views) |
 

@@ -142,6 +142,149 @@ export function getExecutor(): Executor {
   return Executor;
 }
 
+interface AcodeXSettings {
+  port?: number;
+  serverHost?: string;
+  terminalBackend?: string;
+}
+
+interface AcodeXApi {
+  execute?: (command: string, withEnter?: boolean) => void;
+}
+
+interface TermuxCommandResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+let termuxServerUrl: string | undefined;
+
+export async function initializeExecutor(): Promise<'native' | 'termux'> {
+  const settings = acode.require('settings');
+  const acodexSettings = Reflect.get(settings.value, 'bajrangcoder.acodex') as AcodeXSettings | undefined;
+  if (acodexSettings?.terminalBackend === 'builtin') {
+    return 'native';
+  }
+
+  let acodex: AcodeXApi | undefined;
+  try {
+    acodex = acode.require('acodex') as AcodeXApi | undefined;
+  } catch (err) {
+    if (acodexSettings) {
+      throw new Error(`AcodeX is configured for Termux but its plugin API is unavailable: ${toError(err).message}`);
+    }
+    return 'native';
+  }
+
+  if (!acodex || typeof acodex.execute !== 'function') {
+    if (acodexSettings) {
+      throw new Error('AcodeX is configured for Termux but its plugin API is unavailable. Restart Acode and try again.');
+    }
+    return 'native';
+  }
+
+  const host = acodexSettings?.serverHost || 'localhost';
+  const port = acodexSettings?.port ?? 8767;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid AcodeX server port: ${port}`);
+  }
+
+  let baseUrl: string;
+  try {
+    baseUrl = new URL(`http://${host}:${port}`).origin;
+  } catch {
+    throw new Error(`Invalid AcodeX server host: ${host}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/status`);
+  } catch (err) {
+    throw new Error(`Cannot connect to the AcodeX Termux server at ${baseUrl}: ${toError(err).message}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(`AcodeX Termux server returned HTTP ${response.status} at ${baseUrl}`);
+  }
+
+  termuxServerUrl = baseUrl;
+  return 'termux';
+}
+
+export function isTermuxExecutor(): boolean {
+  return termuxServerUrl !== undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function parseTermuxOutput(output: string, marker: string): TermuxCommandResult {
+  const match = new RegExp(`(?:^|\\r?\\n)${marker}:(\\d+)\\r?\\n?$`).exec(output);
+  if (!match) {
+    throw new Error('AcodeX returned command output without an exit status marker');
+  }
+
+  const stdout = output.slice(0, match.index).replace(/\r?\n$/, '');
+  const exitCode = Number.parseInt(match[1], 10);
+  return {
+    stdout: exitCode === 0 ? stdout : '',
+    stderr: exitCode === 0 ? '' : stdout,
+    exitCode
+  };
+}
+
+async function executeTermuxCommand(command: string, cwd?: string): Promise<TermuxCommandResult> {
+  if (!termuxServerUrl) {
+    throw new Error('AcodeX Termux execution is not initialized');
+  }
+
+  const marker = `__ACODE_GIT_EXIT_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  const taggedCommand = `${command}\n__acode_git_exit=$?\nprintf '\\n${marker}:%s\\n' "$__acode_git_exit"`;
+  const response = await fetch(`${termuxServerUrl}/execute-command`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: taggedCommand, cwd })
+  });
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (err) {
+    throw new Error(`AcodeX returned an invalid command response: ${toError(err).message}`);
+  }
+
+  if (!isRecord(payload)) {
+    throw new Error('AcodeX returned an invalid command response');
+  }
+
+  if (!response.ok || typeof payload.error === 'string') {
+    const message = typeof payload.error === 'string'
+      ? payload.error
+      : `AcodeX command request failed with HTTP ${response.status}`;
+    throw new Error(message);
+  }
+
+  if (typeof payload.output !== 'string') {
+    throw new Error('AcodeX command response did not contain output');
+  }
+
+  return parseTermuxOutput(payload.output, marker);
+}
+
+export async function executeCommand(command: string, alpine = true): Promise<string> {
+  if (!termuxServerUrl) {
+    return getExecutor().execute(command, alpine);
+  }
+
+  const result = await executeTermuxCommand(command);
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr || `Command failed with exit code ${result.exitCode}`);
+  }
+  return result.stdout;
+}
+
 class ProcessEmitter {
   private readonly listeners = new Map<ProcessEvent, Set<ProcessListener<any>>>();
 
@@ -376,8 +519,87 @@ class AcodeProcess implements Process {
   }
 }
 
+class TermuxProcess implements Process {
+  readonly stdin: WritableProcessStream = new WritableProcessStream(this);
+  readonly stdout: ReadableProcessStream = new ReadableProcessStream(this, 'stdout');
+  readonly stderr: ReadableProcessStream = new ReadableProcessStream(this, 'stderr');
+
+  private readonly emitter = new ProcessEmitter();
+  private state: ProcessState = 'idle';
+  private _exitCode: number | null = null;
+
+  constructor(
+    private readonly command: string,
+    private readonly args: readonly string[],
+    private readonly options: SpawnOptions = {}
+  ) { }
+
+  get pid(): string | null {
+    return null;
+  }
+
+  get exitCode(): number | null {
+    return this._exitCode;
+  }
+
+  on<E extends ProcessEvent>(event: E, listener: ProcessListener<E>): void {
+    this.emitter.on(event, listener);
+  }
+
+  off<E extends ProcessEvent>(event: E, listener: ProcessListener<E>): void {
+    this.emitter.off(event, listener);
+  }
+
+  async start(): Promise<void> {
+    if (this.state !== 'idle') return;
+    this.state = 'running';
+
+    try {
+      const command = buildCommand(this.command, this.args, { ...this.options, cwd: undefined });
+      const result = await executeTermuxCommand(command, this.options.cwd);
+      if (result.stdout) {
+        this.emitter.emit('stdout', result.stdout);
+        this.emitter.emit('data', result.stdout);
+      }
+      if (result.stderr) {
+        this.emitter.emit('stderr', result.stderr);
+        this.emitter.emit('data', result.stderr);
+      }
+      this.finish(result.exitCode);
+    } catch (err) {
+      this.state = 'failed';
+      this.emitter.emit('error', toError(err));
+      this.finish(1);
+    }
+  }
+
+  async write(_data: string): Promise<void> {
+    throw new Error('AcodeX Termux commands do not support interactive stdin');
+  }
+
+  async kill(): Promise<void> {
+    if (this.state === 'running') {
+      console.warn('AcodeX Termux cannot cancel a command already running on its server');
+    }
+  }
+
+  async isRunning(): Promise<boolean> {
+    return this.state === 'running';
+  }
+
+  private finish(code: number): void {
+    if (this.state === 'exited') return;
+    this.state = 'exited';
+    this._exitCode = code;
+    this.emitter.emit('close', code);
+    this.emitter.clear();
+  }
+}
+
 export function spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Process {
-  const process = new AcodeProcess(command, args, options);
+  const process = termuxServerUrl
+    ? new TermuxProcess(command, args, options)
+    : new AcodeProcess(command, args, options);
   process.start().catch(err => {
     console.error('Failed to start process', err);
   });
@@ -385,17 +607,32 @@ export function spawn(command: string, args: string[] = [], options: SpawnOption
 }
 
 export async function exec(command: string, args: string[] = [], options: ExecOptions = {}): Promise<ExecResult> {
-  const cmd = buildCommand(command, args, options);
-  const execution = getExecutor()
-    .execute(cmd, options.alpine ?? true)
-    .then(
+  const cmd = buildCommand(
+    command,
+    args,
+    termuxServerUrl ? { ...options, cwd: undefined } : options
+  );
+  const execution = termuxServerUrl
+    ? executeTermuxCommand(cmd, options.cwd).then(
+      result => result,
+      (err): TermuxCommandResult => ({
+        exitCode: 1,
+        stdout: '',
+        stderr: toError(err).message
+      })
+    ).then(
+      ({ stdout, stderr, exitCode }): ExecResult => ({ stdout, stderr, exitCode })
+    )
+    : getExecutor()
+      .execute(cmd, options.alpine ?? true)
+      .then(
       (stdout): ExecResult => ({ exitCode: 0, stdout, stderr: '' }),
       (err): ExecResult => ({
         exitCode: 1,
         stdout: '',
         stderr: stripIgnoredStderr(err?.message ?? String(err)),
       })
-    );
+      );
 
   if (!options.timeout || options.timeout <= 0) {
     return execution;

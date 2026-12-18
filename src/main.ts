@@ -4,7 +4,7 @@ import { config } from './base/config';
 import { decorationService } from './base/decorationService';
 import { Disposable, IDisposable } from './base/disposable';
 import { Event } from './base/event';
-import { getExecutor } from './base/executor';
+import { executeCommand, initializeExecutor, isTermuxExecutor } from './base/executor';
 import { FileTreeDecoration } from './base/fileTreeDecoration';
 import { GitPluginImpl } from './git/api/plugin';
 import { AskPass } from './git/askpass';
@@ -101,7 +101,7 @@ async function destroy() {
 
 async function findShell(logger?: LogOutputChannel): Promise<string | undefined> {
 	try {
-		const result = await getExecutor().execute('which bash || which sh', true);
+		const result = await executeCommand('command -v bash || command -v sh', true);
 		const shell = result.trim().split(/\r?\n/)[0]?.trim();
 		return shell || undefined;
 	} catch (err) {
@@ -111,33 +111,43 @@ async function findShell(logger?: LogOutputChannel): Promise<string | undefined>
 }
 
 async function createModel(logger: LogOutputChannel, disposables: IDisposable[], ctx?: Acode.PluginContext | null): Promise<Model> {
+	const termux = isTermuxExecutor();
 	const [shell, info] = await Promise.all([
-		findShell(logger),
+		termux ? undefined : findShell(logger),
 		findGit()
 	]);
 
+	logger.info(`[main] Using ${termux ? 'AcodeX Termux' : 'Acode Executor'} for Git commands`);
 	logger.info(`[main] Using git "${info.version}" from "${info.path}"`);
 
 	const rootPath = Url.join(ALPINE_HOME, '.vcgit');
 
 	let ipcServer: IIPCServer | undefined = undefined;
-	try {
-		ipcServer = await createIPCServer(rootPath, logger);
-		disposables.push(ipcServer);
-	} catch (err) {
-		logger.error(`[main] Failed to create git IPC: ${err}`);
+	if (!termux) {
+		try {
+			ipcServer = await createIPCServer(rootPath, logger);
+			disposables.push(ipcServer);
+		} catch (err) {
+			logger.error(`[main] Failed to create git IPC: ${err}`);
+		}
 	}
 
 	const askpass = new AskPass(rootPath, ipcServer, logger, ctx);
 	const gitEditor = new GitEditor(rootPath, ipcServer, logger);
-	await Promise.all([
-		askpass.setupScripts(),
-		gitEditor.setupScript()
-	]);
+	if (!termux) {
+		await Promise.all([
+			askpass.setupScripts(),
+			gitEditor.setupScript()
+		]);
+	}
 	disposables.push(askpass);
 	disposables.push(gitEditor);
 
-	const environment = { ...askpass.getEnv(), ...gitEditor.getEnv(), ...ipcServer?.getEnv() };
+	const environment = {
+		...(termux ? {} : askpass.getEnv()),
+		...(termux ? { GIT_EDITOR: 'true' } : gitEditor.getEnv()),
+		...ipcServer?.getEnv()
+	};
 
 	const git = new Git({
 		gitPath: info.path,
@@ -265,12 +275,26 @@ async function initialize(baseUrl: string, options: Acode.PluginInitOptions): Pr
 	// Initialize Git environment and Model asynchronously in
 	// the background so plugin startup is not blocked.
 	(async () => {
-		if (!await Terminal.isInstalled()) {
+		let backend: 'native' | 'termux';
+		try {
+			backend = await initializeExecutor();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			acode.pushNotification('AcodeX Termux unavailable', message, {
+				type: 'error',
+				autoClose: false
+			});
+			throw err;
+		}
+
+		if (backend === 'native' && !await Terminal.isInstalled()) {
 			App.setContext('acode.terminalMissing', true);
 			return;
 		}
 
-		await setupDirectory();
+		if (backend === 'native') {
+			await setupDirectory();
+		}
 
 		const gitConfig = config.get('vcgit');
 		const enabled = gitConfig?.enabled ?? true;
@@ -335,7 +359,7 @@ function checkGitVersion(info: IGit): void {
 
 function initializeViews(scmViewContainer: SourceControlViewContainer): void {
 	scmViewContainer.registerViewWelcomeContent({
-		content: 'Acode Terminal is not installed. Please install Acode Terminal first to use the Git feature.',
+		content: 'Acode Terminal or AcodeX with its Termux backend is required to use Git.',
 		when: () => App.getContext<boolean>('acode.terminalMissing') === true
 	});
 

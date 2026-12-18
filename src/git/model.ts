@@ -3,7 +3,7 @@ import { config } from "../base/config";
 import { debounce, memoize, sequentialize, throttle } from "../base/decorators";
 import { Disposable, IDisposable } from "../base/disposable";
 import { Emitter, Event } from "../base/event";
-import { getExecutor } from "../base/executor";
+import { exec } from "../base/executor";
 import { uriToPath } from "../base/uri";
 import { SourceControl, SourceControlResourceGroup } from "../scm/api/sourceControl";
 import { ApiRepository } from "./api/api1";
@@ -22,6 +22,14 @@ import { isDescendant, joinUrl, pathEquals } from "./utils";
 
 const fs = acode.require('fs');
 const Url = acode.require('Url');
+
+async function resolveRealPath(path: string): Promise<string> {
+  const result = await exec('realpath', [path]);
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr || `realpath failed with exit code ${result.exitCode}`);
+  }
+  return result.stdout.trim();
+}
 
 class RepositoryHint implements HintItem {
 
@@ -506,8 +514,7 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
 
   private async getRepositoryRootRealPath(repositoryRoot: string): Promise<string | undefined> {
     try {
-      const result = await getExecutor().execute(`realpath "${repositoryRoot}"`, true);
-      const repositoryRootRealPath = result.trim();
+      const repositoryRootRealPath = await resolveRealPath(repositoryRoot);
       return !pathEquals(repositoryRoot, repositoryRootRealPath) ? repositoryRootRealPath : undefined;
     } catch (error) {
       this.logger.warn(`[Model][getRepositoryRootRealPath] Failed to get repository realpath for "${repositoryRoot}": ${error}`);
@@ -655,8 +662,7 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
 
     try {
       // Use the repository real path
-      const result = await getExecutor().execute(`realpath "${repoPath}"`, true);
-      const repoPathRealPath = result.trim();
+      const repoPathRealPath = await resolveRealPath(repoPath);
       const openRepositoryRealPath = this.openRepositories
         .find(r => pathEquals(r.repository.rootRealPath ?? r.repository.root, repoPathRealPath));
       return openRepositoryRealPath?.repository;
