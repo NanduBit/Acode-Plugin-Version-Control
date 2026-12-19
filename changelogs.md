@@ -2,6 +2,11 @@
 
 
 
+
+## [3.9.53] - 2026-12-19
+
+- Update README with version and setup clarifications
+
 ## [3.9.52] - 2026-12-19
 
 - Update version badge in README
