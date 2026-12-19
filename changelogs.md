@@ -1,6 +1,13 @@
 # ChangeLog
 
 
+
+## [4.0.1] - 2026-12-19
+
+- Update version badge to 4.0.1
+- Update readme with new image and formatting
+- Update publish workflow to use workflow_dispatch only
+
 ## [4.0.0] - 2026-12-19
 
 - Refresh the Source Control experience with a reload action, responsive backend status, and a refined commit-message input.
