@@ -31,8 +31,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREVIOUS_TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // ""')
-          PREVIOUS_TAG="$PREVIOUS_TAG" node scripts/prepare-release.js
+          PREVIOUS_RELEASE=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName,name --jq '.[0] | [.tagName // "", .name // ""] | @tsv')
+          IFS=$'\t' read -r PREVIOUS_TAG PREVIOUS_NAME <<< "$PREVIOUS_RELEASE"
+          PREVIOUS_VERSION=$(node -e '
+            for (const value of process.argv.slice(1)) {
+              const match = /(?:^|[^0-9])v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:$|[^0-9])/.exec(value);
+              if (match) {
+                console.log(match[1]);
+                process.exit(0);
+              }
+            }
+            if (process.argv.slice(1).every((value) => !value)) process.exit(0);
+            console.error("Could not find a semantic version in the latest release tag or name.");
+            process.exit(1);
+          ' "$PREVIOUS_TAG" "$PREVIOUS_NAME")
+          PREVIOUS_TAG="$PREVIOUS_TAG" PREVIOUS_VERSION="$PREVIOUS_VERSION" node scripts/prepare-release.js
 
       - name: Commit version and changelog updates
         id: commit
