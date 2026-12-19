@@ -1,6 +1,7 @@
 <div align="center">
-<img src="https://i.postimg.cc/CLhYwcyc/file-00000000ad2c8211bc98ac881bb5c12d.png" width="150">
-
+<img src="https://i.postimg.cc/CLhYwcyc/file-00000000ad2c8211bc98ac881bb5c12d.png" width="150"> <br>
+  
+  
 # GIT SCM with Termux
 
 ![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)
@@ -10,6 +11,9 @@
 **Professional Git integration for the Acode editor, running in Termux or Acode's Alpine environment.**
 
 [Features](#features) • [Screenshots](#screenshots) • [Requirements](#requirements) • [Installation](#installation) • [API](#api) • [Contributing](#contributing)
+
+<img alt="View Count" src="https://count.getloli.com/@git-src-count?theme=booru-lewd&padding=5&offset=0&align=top&scale=1&pixelated=1&darkmode=auto" width="40%">
+
 
 </div>
 
