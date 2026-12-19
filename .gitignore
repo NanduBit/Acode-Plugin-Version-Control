@@ -1,6 +1,8 @@
 /node_modules
 /tests
-/.github
+/.github/*
+!/.github/workflows/
+!/.github/workflows/**
 /.vscode
 
 /dist/main.js
