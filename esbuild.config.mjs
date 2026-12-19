@@ -6,12 +6,16 @@ const isServe = process.argv.includes("--serve");
 
 // Function to pack the ZIP file
 function packZip() {
-  exec("node ./pack-zip.js", (err, stdout, stderr) => {
-    if (err) {
-      console.error("Error packing zip:", err);
-      return;
-    }
-    console.log(stdout.trim());
+  return new Promise((resolve, reject) => {
+    exec("node ./pack-zip.js", (err, stdout, stderr) => {
+      if (err) {
+        console.error("Error packing zip:", err);
+        reject(err);
+        return;
+      }
+      console.log(stdout.trim());
+      resolve();
+    });
   });
 }
 
@@ -19,8 +23,8 @@ function packZip() {
 const zipPlugin = {
   name: "zip-plugin",
   setup(build) {
-    build.onEnd(() => {
-      packZip();
+    build.onEnd(async () => {
+      await packZip();
     });
   },
 };
