@@ -3,33 +3,28 @@
 
 # GIT SCM with Termux
 
-![Version](https://img.shields.io/badge/version-3.9.52-blue.svg)
+![Version](https://img.shields.io/badge/version-3.9.53-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
+
+**Professional Git integration for the Acode editor, running in Termux or Acode's Alpine environment.**
+
+[Features](#features) • [Screenshots](#screenshots) • [Requirements](#requirements) • [Installation](#installation) • [API](#api) • [Contributing](#contributing)
 
 </div>
 
 > [!TIP]
-> Works on both Acode terminal and Termux terminal seamlessly
+> Works in both the Acode terminal and the Termux terminal.
 
 > [!IMPORTANT]
-> Delete [Git SCM](https://acode.app/plugin/acode.plugin.version.control.gitpro) if you have it installed. This plugin can substitute Git SCM as it can work both on Acode Inbuilt Alphine Terminal and [AcodeX Termux Terminal](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) too
+> If you have the [Git SCM](https://acode.app/plugin/acode.plugin.version.control.gitpro) plugin installed, uninstall it first. This plugin replaces it.
 
-> [!Warning]
-> This plugin requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) and AcodeX plugin requires the [axs](https://github.com/bajrangCoder/acodex_server) to be installed and running on [Termux](https://termux.dev) or Directly use it with Acode's builtin terminal backend. (Go to their repo for more information on AcodeX and Termux setup)
+> [!WARNING]
+> Termux mode requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main). Follow the AcodeX plugin documentation to set it up.
 
+**GIT SCM with Termux** lets you choose whether Git commands run in Termux or in Acode's Alpine environment. Termux is the default.
 
-<div align="center">
-
-**Professional Git integration for Acode Editor**
-
-[Features](#features) • [Installation](#installation) • [Requirements](#requirements) • [API](#api) • [Contributing](#contributing)
-
-</div>
-
-**GIT SCM with Termux** lets you choose whether Git commands run in Termux or Acode Alpine. Termux is the default.
-
-## Screenshoots
+## Screenshots
 
 <p align="center">
   <img src="https://i.postimg.cc/nXtRRdb2/Screenshot-20261219-003350-Acode.jpg" width="18%" />
@@ -39,30 +34,47 @@
   <img src="https://i.postimg.cc/5XqPZwbP/Screenshot-20261219-000249-Acode.jpg" width="18%" />
 </p>
 
-
 ## Requirements
 
-### Choosing Git's environment
+### Step 1: Choose a Git backend
 
-Choose **Git: Execution Backend** in plugin settings. It defaults to **termux** and uses AcodeX's Terminal Backend set to either `axs` (external Termux) or `builtin` (Acode-managed AXS). Git SCM verifies the AXS server and checks the shell's `PREFIX` before using it. If Termux is selected but AcodeX's AXS server is unavailable or points to a non-Termux shell, Git SCM checks every five seconds, pauses the Source Control view, and tells you how to reconnect or select **alpine**. Git SCM also checks the opened folder's location and pauses Source Control with backend-specific guidance when the folder is in the other environment. Shared storage is accepted for either backend. The selected setting explicitly chooses both Git's process executor and path handling: **termux** uses AXS and Termux path conversion; **alpine** uses Acode's native executor and paths. Commands never fall back or switch environments.
+Set **Git: Execution Backend** in the plugin settings. The default is `termux`. Reload GIT SCM after changing it.
 
-For Termux, install AcodeX and choose either the external `axs` backend (then run `axs` in Termux) or AcodeX's `builtin` backend. Install Git and OpenSSH in the Termux environment. For projects in shared storage, grant Termux storage access. Start the external AcodeX server with:
+| Backend | Git runs in | Choose it if |
+| --- | --- | --- |
+| `termux` (default) | Termux, through AcodeX | You already use Git and SSH keys in Termux |
+| `alpine` | Acode's Alpine environment, through Acode's native executor | You want Acode's login prompts and commit-message editor |
 
-```bash
-pkg install git openssh
-termux-setup-storage
-axs
-```
+A few rules apply to both backends:
 
-Install Git in the selected environment. Termux projects must be stored in Termux or shared storage accessible to Termux; Acode Alpine projects must be in Acode Alpine or shared storage accessible to Acode. Reload GIT SCM after changing the Git execution backend.
+- The selected backend handles every command. Commands never fall back to the other environment.
+- Your project must be somewhere its backend can reach. Termux projects belong in Termux or shared storage that Termux can access. Alpine projects belong in Alpine or shared storage that Acode can access.
 
-The Termux command API is non-interactive, buffers output, and terminates commands after 30 seconds. Git progress is therefore not streamed, and integrated username/password and editor prompts are unavailable in Termux mode. Configure credentials and SSH keys in Termux before using authenticated remotes.
+### Step 2: Set up your environment
 
-Acode Alpine mode uses Acode's original Git execution flow, including shell discovery, integrated authentication prompts, and the commit-message editor. The Source Control badge reports the selected Git command backend, not whichever terminal panel is currently open. Restart/reload GIT SCM after changing the backend setting.
+**Termux (`termux` backend):** Follow the [AcodeX plugin documentation](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) to install AcodeX, set up Termux, and start its server. Then install Git in Termux.
+
+**Alpine (`alpine` backend):** Install Git in Acode's Alpine environment.
+
+### Limitations
+
+- **Termux mode is non-interactive.** Output is buffered, and each command stops after 30 seconds. Git progress isn't streamed, so long clones or pushes can time out.
+- **No prompts in Termux mode.** Username/password prompts and the commit-message editor aren't available. Set up credentials and SSH keys in Termux before using authenticated remotes.
+- **Alpine mode keeps Acode's original flow.** This includes shell discovery, integrated authentication prompts, and the commit-message editor.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Source Control is paused and says AXS is unavailable | The AXS server isn't running, or it points to a non-Termux shell | Start the AcodeX server in Termux (see the AcodeX docs), or switch the backend to `alpine`. The plugin keeps checking every 5 seconds. |
+| Source Control is paused for the folder's location | The opened folder is in the other environment | Open a folder that lives in the environment matching your backend, or change the backend. |
+| Authenticated pull or push fails in Termux mode | Termux mode can't show login prompts | Set up credentials or SSH keys in Termux. |
+| A clone or push times out in Termux mode | Termux commands stop after 30 seconds | Run the operation directly in Termux. |
+| Backend change has no effect | Settings haven't been reloaded | Reload GIT SCM. |
 
 ## Features
 
-See [Git support in Acode](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md) to learn about the features of this plugin.
+See [Git support in Acode](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md) for the full feature list.
 
 ## Installation
 
@@ -70,40 +82,36 @@ See [Git support in Acode](https://github.com/NanduBit/acode-plugin-version-cont
 2. Select **Plugins**
 3. Search for **"GIT SCM with Termux"**
 4. Tap **Install**
-5. Restart
+5. Restart Acode
+6. Set **Git: Execution Backend** (default `termux`), then reload GIT SCM
 
 ### How It Works
 
-The plugin follows a **Shell → Parse → Render** workflow. The same architecture as the VS Code Git extension:
+The plugin follows a **Shell → Parse → Render** workflow, the same architecture as the VS Code Git extension.
 
-| Stage      | Responsibility                                            |
-| ---------- | --------------------------------------------------------- |
-| **Shell**  | Execute Git commands in the selected environment (Termux or Acode Alpine) |
-| **Parse**  | Process stdout/stderr into internal models                |
-| **Render** | Display models in UI (resource state, decorations, views) |
-
----
+| Stage | Responsibility |
+| --- | --- |
+| **Shell** | Runs Git commands in the selected environment (Termux or Acode Alpine) |
+| **Parse** | Turns stdout and stderr into internal models |
+| **Render** | Displays those models in the UI (resource state, decorations, views) |
 
 ## API
 
-The Git extension exposes an API, reachable by any other plugin.
+Other plugins can access the Git extension through its API.
 
-#### Git API
+### Git API
 
-Access the Git API in Acode:
-
-1. Copy `src/api/git.d.ts` to your plugin's sources;
-2. Include `git.d.ts` in your plugin's compilation.
-3. Get a hold of the API with the following snippet:
+1. Copy `git.d.ts` into your plugin's sources and include it in your compilation.
+2. Get the API:
 
 ```javascript
 const gitPlugin = acode.require("git");
 const gitAPI = gitPlugin.getAPI(1);
 
-// Get repository
-const repo = gitAPI.getRepository("/path/to/repositoy");
+// Get a repository
+const repo = gitAPI.getRepository("/path/to/repository");
 
-// repository status
+// Check status
 await repo.status();
 
 // Create a branch
@@ -112,13 +120,11 @@ await repo.createBranch("feature-branch", true);
 // Commit
 await repo.commit("Your commit message", { all: true });
 
-// Push to remote
+// Push to a remote
 await repo.push("origin", "main");
 ```
 
-#### SCM API
-
-Access the SCM API:
+### SCM API
 
 ```javascript
 const scm = acode.require("scm");
@@ -126,7 +132,7 @@ const scm = acode.require("scm");
 // Create a source control provider
 const sourceControl = scm.createSourceControl("my-scm", "My SCM", "/public");
 
-// Create resource groups
+// Create a resource group
 const changes = sourceControl.createResourceGroup("changes", "Changes");
 
 // Add resources
@@ -140,37 +146,31 @@ changes.resourceStates = [
 ];
 ```
 
-For a complete API reference see the [API reference documentation](/docs/api-reference.md).
+For the complete reference, see the [API documentation](/docs/api-reference.md). Type definitions are in:
 
-See also type definition files:
-
-- [`git.d.ts`](src/git/api/git.d.ts) - Git API types
-- [`sourceControl.d.ts`](src/scm/api/sourceControl.d.ts) - SCM API types
+- [`git.d.ts`](src/git/api/git.d.ts): Git API types
+- [`sourceControl.d.ts`](src/scm/api/sourceControl.d.ts): SCM API types
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome. Feel free to open a pull request.
 
 ## Credits & Attribution
 
-This project (the Acode Git SCM integration using Executor) is licensed under the MIT License. See the `LICENSE` file.
+This project is licensed under the MIT License. See the [`LICENSE`](LICENSE) file.
 
-Parts of this project are derived from or heavily inspired by the Visual Studio Code
-project and its Git extension:
+Parts of this project are derived from or inspired by Visual Studio Code and its Git extension:
 
-- Visual Studio Code — https://github.com/microsoft/vscode  
-  Copyright (c) Microsoft Corporation  
-  Licensed under the MIT License.
+- Visual Studio Code: https://github.com/microsoft/vscode
+  Copyright (c) Microsoft Corporation, licensed under the MIT License.
 
-The execution
-layer has been reworked to use Acode `Executor` API rather than VS Code's
-internal APIs.
+The execution layer has been reworked to use Acode's `Executor` API instead of VS Code's internal APIs.
 
 Maintained by [@NanduBit](https://github.com/NanduBit) • nandufrlol@gmail.com
 
-## Support & Contact
+## Support
 
-- **Email**: nandufrlol@gmail.com
+- **Email:** nandufrlol@gmail.com
 
 ---
 
