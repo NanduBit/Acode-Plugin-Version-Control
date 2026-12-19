@@ -3,11 +3,17 @@
 
 # GIT SCM with Termux
 
-![Version](https://img.shields.io/badge/version-3.9.50-blue.svg)
+![Version](https://img.shields.io/badge/version-3.9.52-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
 
 </div>
+
+> [!TIP]
+> Works on both Acode terminal and Termux terminal seamlessly
+
+> [!IMPORTANT]
+> Delete [Git SCM](https://acode.app/plugin/acode.plugin.version.control.gitpro) if you have it installed. This plugin can substitute Git SCM as it can work both on Acode Inbuilt Alphine Terminal and [AcodeX Termux Terminal](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) too
 
 > [!Warning]
 > This plugin requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main) and AcodeX plugin requires the [axs](https://github.com/bajrangCoder/acodex_server) to be installed and running on [Termux](https://termux.dev) or Directly use it with Acode's builtin terminal backend. (Go to their repo for more information on AcodeX and Termux setup)
