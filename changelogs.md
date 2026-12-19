@@ -1,5 +1,10 @@
 # ChangeLog
 
+
+## [3.9.51] - 2026-12-19
+
+- Remove GitHub Issues link from README
+
 ## [3.9.50] - 2026-12-18
 
 - Bump plugin version to 3.9.50.
