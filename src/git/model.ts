@@ -510,7 +510,10 @@ export class Model implements IRepositoryResolver, IRemoteSourcePublisherRegistr
 
       repository.status();
     } catch (err) {
-      this.logger.error(`[Model][openRepository] Opening repository for path='${repoPath}' failed. Error:${err}`);
+      const errorMessage = err instanceof Error
+        ? err.message
+        : JSON.stringify(err) ?? String(err);
+      this.logger.error(`[Model][openRepository] Opening repository for path='${repoPath}' failed. Error:${errorMessage}`);
     }
   }
 

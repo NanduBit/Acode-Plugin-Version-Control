@@ -93,8 +93,7 @@ const defaultGitConfig: IGitConfig = {
 	refreshOnSaveFile: false,
 	optimisticUpdate: true,
 	detectWorktrees: false,
-	detectWorktreesLimit: 20,
-	showCommitHistoryResourceGroup: false
+	detectWorktreesLimit: 20
 }
 
 async function destroy() {
@@ -247,6 +246,8 @@ async function initialize(baseUrl: string, options: Acode.PluginInitOptions): Pr
 	disposables.push(config);
 
 	acode.addIcon('vscode-codicons_git_branch', baseUrl + 'assets/vscode-codicons_git_branch.svg', { monochrome: true });
+	acode.addIcon('vscode-codicons_cloud', baseUrl + 'assets/vscode-codicons_cloud.svg', { monochrome: true });
+	acode.addIcon('vscode-codicons_target', baseUrl + 'assets/vscode-codicons_target.svg', { monochrome: true });
 	acode.addIcon('vscode-codicons_cloud_upload', baseUrl + 'assets/vscode-codicons_cloud_upload.svg', { monochrome: true });
 	acode.addIcon('vscode-codicons_sync', baseUrl + 'assets/vscode-codicons_sync.svg', { monochrome: true });
 	acode.addIcon('vscode-codicons_tag', baseUrl + 'assets/vscode-codicons_tag.svg', { monochrome: true });
@@ -1598,12 +1599,6 @@ function gitSettings(): Acode.PluginSettings {
 				info: 'Controls the limit of Git worktrees detected.',
 				prompt: 'Detect Worktrees Limit',
 				promptType: 'number'
-			},
-			{
-				key: 'showCommitHistoryResourceGroup',
-				checkbox: gitConfigs.showCommitHistoryResourceGroup,
-				text: 'Git: Show Commit History Resource Group',
-				info: 'Show the Commit History resource group.',
 			}
 		],
 		cb(key: string, value: unknown) {

@@ -3,7 +3,7 @@
   "id": "com.nandubit.acode.git_scm_with_termux",
   "name": "GIT SCM with Termux",
   "main": "main.js",
-  "version": "3.9.53",
+  "version": "4.0.0",
   "icon": "icon.png",
   "files": [
     "assets/vscode-codicons_source_control.svg",
@@ -14,6 +14,8 @@
     "assets/vscode-codicons_git_commit.svg",
     "assets/vscode-codicons_repo.svg",
     "assets/vscode-codicons_cloud_upload.svg",
+    "assets/vscode-codicons_cloud.svg",
+    "assets/vscode-codicons_target.svg",
     "assets/vscode-codicons_git_branch.svg",
     "assets/vscode-codicons_archive.svg",
     "assets/vscode-codicons_worktree.svg",

@@ -22,6 +22,7 @@ class SCMProgress {
 export class SCMViewContainer extends ViewContainer {
 
   private backendIndicator: HTMLElement | undefined;
+  private backendLabel: HTMLElement | undefined;
 
   constructor(
     private scmService: ISCMService,
@@ -52,7 +53,9 @@ export class SCMViewContainer extends ViewContainer {
   private renderHeader(container: HTMLElement): void {
     const header = container.appendChild(tag('div', { className: 'header' }));
     const title = header.appendChild(tag('div', { className: 'title' }));
-    title.appendChild(tag('span', { innerText: 'Source Control' }));
+    const titleLabel = title.appendChild(tag('span', { className: 'title-label' }));
+    titleLabel.appendChild(tag('span', { innerText: 'Source' }));
+    titleLabel.appendChild(tag('span', { innerText: 'Control' }));
     const actions = title.appendChild(tag('div', { className: 'actions' }));
     const reloadButton = actions.appendChild(tag('button', {
       className: 'reload-button',
@@ -60,14 +63,34 @@ export class SCMViewContainer extends ViewContainer {
       title: 'Reload Acode to restart GIT SCM',
       'aria-label': 'Reload Acode to restart GIT SCM'
     }));
-    reloadButton.appendChild(tag('span', { className: 'icon vscode-codicons_sync' }));
+    const reloadIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    reloadIcon.classList.add('reload-icon');
+    reloadIcon.setAttribute('viewBox', '0 0 24 24');
+    reloadIcon.setAttribute('aria-hidden', 'true');
+    const reloadPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    reloadPath.setAttribute('d', 'M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.93 9h-2.02A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z');
+    reloadIcon.appendChild(reloadPath);
+    reloadButton.appendChild(reloadIcon);
     reloadButton.addEventListener('click', async () => {
+      if (reloadButton.disabled) {
+        return;
+      }
+
+      reloadButton.disabled = true;
+      reloadButton.setAttribute('aria-busy', 'true');
       const confirm = acode.require('confirm');
-      if (await confirm('Reload GIT SCM', 'Acode will reload to restart the extension. Save any unsaved work before continuing.')) {
-        window.location.reload();
+
+      try {
+        if (await confirm('Reload GIT SCM', 'Acode will reload to restart the extension. Save any unsaved work before continuing.')) {
+          window.location.reload();
+        }
+      } finally {
+        reloadButton.disabled = false;
+        reloadButton.removeAttribute('aria-busy');
       }
     });
     this.backendIndicator = actions.appendChild(tag('span', { className: 'backend-indicator' }));
+    this.backendLabel = this.backendIndicator.appendChild(tag('span', { className: 'backend-label' }));
     this.backendIndicator.setAttribute('role', 'status');
     this.updateBackendIndicator();
   }
@@ -94,7 +117,9 @@ export class SCMViewContainer extends ViewContainer {
           ? 'Unavailable'
           : 'Detecting';
 
-    this.backendIndicator.textContent = label;
+    if (this.backendLabel) {
+      this.backendLabel.textContent = label;
+    }
     this.backendIndicator.dataset.backend = reloadRequired
       ? 'reload-required'
       : backend === 'termux' && termuxConnected === false

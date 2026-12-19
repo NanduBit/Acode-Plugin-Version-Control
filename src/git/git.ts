@@ -93,12 +93,12 @@ async function exec(process: process.Process): Promise<IExecutionResult> {
     new Promise<string>(c => {
       const result: string[] = [];
       on(process.stdout, 'data', (data: string) => result.push(data));
-      on(process.stdout, 'close', () => c(result.join('\n')));
+      on(process.stdout, 'close', () => c(result.join('')));
     }),
     new Promise<string>(c => {
       const result: string[] = [];
       on(process.stderr, 'data', (data: string) => result.push(data));
-      on(process.stderr, 'close', () => c(result.join('\n')));
+      on(process.stderr, 'close', () => c(result.join('')));
     })
   ]) as Promise<[number, string, string]>;
 
@@ -205,6 +205,7 @@ function sanitizeRelativePath(path: string): string {
 }
 
 const COMMIT_FORMAT = '%H%n%aN%n%aE%n%at%n%ct%n%P%n%D%n%B';
+const COMMIT_SUMMARY_FORMAT = '%H%x09%aN%x09%aE%x09%at%x09%ct%x09%P%x09%D%x09%s';
 const STASH_FORMAT = '%H%n%P%n%gd%n%gs';
 
 export interface ICloneOptions {
@@ -334,16 +335,8 @@ export class Git {
       }
     }
 
-    let isBare: boolean;
-    if (process.isTermuxExecutor()) {
-      const bareResult = await this.exec(repositoryPath, ['rev-parse', '--is-bare-repository']);
-      isBare = bareResult.stdout.trim() === 'true';
-    } else {
-      const rawPath = Url.join(`file://${toFullPath(commonDotGitPath ?? dotGitPath)}`, 'config');
-      const raw = await fs(rawPath).readFile('utf-8');
-      const coreSections = GitConfigParser.parse(raw).find(s => s.name === 'core');
-      isBare = coreSections?.properties['bare'] === 'true';
-    }
+    const bareResult = await this.exec(repositoryPath, ['rev-parse', '--is-bare-repository']);
+    const isBare = bareResult.stdout.trim() === 'true';
 
     return {
       isBare,
@@ -651,7 +644,7 @@ export function parseGitRemotes(raw: string): MutableRemote[] {
   return remotes;
 }
 
-const commitRegex = /([0-9a-f]{40})\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)(?:\n([^]*?))?(?:\x00)(?:\n((?:.*)files? changed(?:.*))$)?/gm;
+const commitRegex = /([0-9a-f]{40,64})\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)(?:\n([^]*?))?(?:\x00|\n(?=[0-9a-f]{40,64}\n)|(?![\s\S]))(?:\n((?:.*)files? changed(?:.*))$)?/gm;
 
 export function parseGitCommits(data: string): Commit[] {
   const commits: Commit[] = [];
@@ -674,6 +667,7 @@ export function parseGitCommits(data: string): Commit[] {
     }
 
     [, ref, authorName, authorEmail, authorDate, commitDate, parents, refNames, message, shortStat] = match;
+    message ??= '';
 
     if (message[message.length - 1] === '\n') {
       message = message.substr(0, message.length - 1);
@@ -697,6 +691,58 @@ export function parseGitCommits(data: string): Commit[] {
 }
 
 const diffShortStatRegex = /(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?/;
+const commitHashRegex = /^[0-9a-f]{40,64}$/i;
+
+function parseGitCommitSummaries(data: string): Commit[] {
+  const lines = data.split(/\r?\n/);
+  const commits: Commit[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const fields = lines[i].split('\t', 8);
+    if (
+      fields.length < 8 ||
+      !commitHashRegex.test(fields[0]) ||
+      !/^\d+$/.test(fields[3]) ||
+      !/^\d+$/.test(fields[4])
+    ) {
+      continue;
+    }
+
+    let shortStat: Commit['shortStat'];
+    for (let j = i + 1; j < lines.length && !commitHashRegex.test(lines[j].split('\t', 1)[0]); j++) {
+      if (diffShortStatRegex.test(lines[j])) {
+        shortStat = parseGitDiffShortStat(lines[j]);
+        break;
+      }
+    }
+
+    commits.push({
+      hash: fields[0],
+      authorName: fields[1],
+      authorEmail: fields[2],
+      authorDate: new Date(Number(fields[3]) * 1000),
+      commitDate: new Date(Number(fields[4]) * 1000),
+      parents: fields[5] ? fields[5].split(' ') : [],
+      refNames: fields[6].split(',').map(ref => ref.trim()),
+      message: fields[7],
+      shortStat
+    });
+  }
+
+  return commits;
+}
+
+function getCommitSummaryArgs(args: readonly string[]): string[] {
+  return args
+    .filter(arg => arg !== '-z')
+    .map(arg => arg === `--format=${COMMIT_FORMAT}` ? `--format=${COMMIT_SUMMARY_FORMAT}` : arg);
+}
+
+function describeCommitOutput(output: string): string {
+  const firstLine = output.split(/\r?\n/, 1)[0] ?? '';
+  const nulCount = output.length - output.replace(/\0/g, '').length;
+  return `chars=${output.length}, nul=${nulCount}, firstLineIsHash=${commitHashRegex.test(firstLine)}`;
+}
 
 function parseGitDiffShortStat(data: string): CommitShortStat {
   const matches = data.trim().match(diffShortStatRegex);
@@ -1006,7 +1052,7 @@ export class Repository {
   }
 
   async log(options?: LogOptions): Promise<Commit[]> {
-    const args = ['log', `--format=${COMMIT_FORMAT}`, '-z'];
+    const args = ['log', '--no-color', `--format=${COMMIT_FORMAT}`, '-z'];
 
     if (options?.shortStats) {
       args.push('--shortstat');
@@ -1067,7 +1113,18 @@ export class Repository {
       return [];
     }
 
-    return parseGitCommits(result.stdout);
+    const commits = parseGitCommits(result.stdout);
+    if (commits.length > 0 || result.stdout.length === 0) {
+      return commits;
+    }
+
+    this.logger.warn(`[Git][log] Unable to parse formatted commit output (${describeCommitOutput(result.stdout)}); retrying with tab-separated summaries.`);
+    const fallback = await this.exec(getCommitSummaryArgs(args));
+    const fallbackCommits = parseGitCommitSummaries(fallback.stdout);
+    if (fallbackCommits.length === 0) {
+      this.logger.warn(`[Git][log] Unable to parse tab-separated commit output (${describeCommitOutput(fallback.stdout)}).`);
+    }
+    return fallbackCommits;
   }
 
   async buffer(ref: string, filePath: string): Promise<string> {
@@ -1897,8 +1954,8 @@ export class Repository {
           HEAD = { ...HEAD, name: tag.name, type: RefType.Tag };
         }
       }
-    } catch (err) {
-      // noop
+    } catch (err: any) {
+      this.logger.warn(`[Git][getHEADRef] Failed to resolve HEAD: ${err.message || err}`);
     }
 
     return HEAD;
@@ -2205,10 +2262,17 @@ export class Repository {
   }
 
   async getCommit(ref: string): Promise<Commit> {
-    const result = await this.exec(['show', '-s', '--decorate=full', '--shortstat', `--format=${COMMIT_FORMAT}`, '-z', ref, '--']);
+    const args = ['show', '-s', '--no-color', '--decorate=full', '--shortstat', `--format=${COMMIT_FORMAT}`, '-z', ref, '--'];
+    const result = await this.exec(args);
     const commits = parseGitCommits(result.stdout);
     if (commits.length === 0) {
-      return Promise.reject<Commit>('bad commit format');
+      this.logger.warn(`[Git][getCommit] Unable to parse formatted commit output (${describeCommitOutput(result.stdout)}); retrying with tab-separated summary.`);
+      const fallback = await this.exec(getCommitSummaryArgs(args));
+      const fallbackCommits = parseGitCommitSummaries(fallback.stdout);
+      if (fallbackCommits.length === 0) {
+        return Promise.reject<Commit>(new Error(`Unable to parse commit output (${describeCommitOutput(fallback.stdout)}).`));
+      }
+      return fallbackCommits[0];
     }
     return commits[0];
   }

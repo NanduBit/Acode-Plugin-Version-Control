@@ -57,6 +57,7 @@ export interface Commit {
 	readonly hash: string;
 	readonly message: string;
 	readonly parents: string[];
+	readonly refNames?: string[];
 	readonly authorDate?: Date;
 	readonly authorName?: string;
 	readonly authorEmail?: string;

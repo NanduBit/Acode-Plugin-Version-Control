@@ -3,18 +3,34 @@ import { decorationService } from "../base/decorationService";
 import { Disposable, DisposableMap, DisposableStore, IDisposable } from "../base/disposable";
 import { Emitter, Event } from "../base/event";
 import { CollapsableList, IListContextMenuEvent, IListDelegate, IListEvent, IListMouseEvent, IListRenderer, unthemedListStyles } from "../base/list";
-import { fromNow } from "../git/utils";
 import { SCMMenuItemAction } from "./menus";
 import { IResourceNode, ResourceTree } from "./resourceTree";
 import { RepositoryRenderer } from "./scmRepositoryRenderer";
-import { ISCMActionButton, ISCMActionButtonDescriptor, ISCMCommandService, ISCMInput, ISCMMenu, ISCMMenuItemAction, ISCMMenuService, ISCMRepository, ISCMRepositoryMenus, ISCMResource, ISCMResourceGroup, ISCMSeparator, ISCMService, ISCMViewService, ISCMViewVisibleRepositoryChangeEvent, ViewMode } from "./types";
+import { ISCMActionButton, ISCMActionButtonDescriptor, ISCMCommandService, ISCMInput, ISCMMenu, ISCMMenuItemAction, ISCMMenuService, ISCMProvider, ISCMRepository, ISCMRepositoryMenus, ISCMResource, ISCMResourceGroup, ISCMSeparator, ISCMService, ISCMViewService, ISCMViewVisibleRepositoryChangeEvent, ViewMode } from "./types";
 import { disposableTimeout, isSCMActionButton, isSCMInput, isSCMRepository, isSCMResource, isSCMResourceGroup, isSCMResourceNode, isSCMSeparator, renderLabelWithIcon } from "./utils";
 import { IView } from "./views";
+import {
+  historyItemRefColor,
+  historyItemRemoteRefColor,
+  renderSCMHistoryItemGraph,
+  SCMHistoryGraphItemViewModel,
+  toSCMHistoryItemViewModelArray
+} from "./scmHistoryGraph";
 
 const selectmenu = acode.require('select');
 const Url = acode.require('Url');
 
-type TreeElement = ISCMRepository | ISCMInput | ISCMActionButton | ISCMSeparator | ISCMResourceGroup | ISCMResource | IResourceNode<ISCMResource, ISCMResourceGroup>;
+interface TimelineEmptyElement {
+  readonly type: 'timeline-empty';
+  readonly provider: ISCMProvider;
+  readonly message: string;
+}
+
+type TreeElement = ISCMRepository | ISCMInput | ISCMActionButton | ISCMSeparator | ISCMResourceGroup | ISCMResource | IResourceNode<ISCMResource, ISCMResourceGroup> | TimelineEmptyElement;
+
+function isTimelineEmpty(element: TreeElement): element is TimelineEmptyElement {
+  return 'type' in element && element.type === 'timeline-empty';
+}
 
 function isSelectableResource(element: TreeElement | undefined): element is ISCMResource {
   return !!element && isSCMResource(element) && element.contextValue !== 'commit';
@@ -101,7 +117,7 @@ let WIDGET_ID = 0;
 
 class InputRenderer implements IListRenderer<ISCMInput, InputTemplate> {
 
-  public static readonly DEFAULT_HEIGHT = 38;
+  public static readonly DEFAULT_HEIGHT = 46;
 
   public static readonly TEMPLATE_ID = 'input';
   get templateId(): string { return InputRenderer.TEMPLATE_ID; }
@@ -198,6 +214,8 @@ class ResourceGroupRenderer implements IListRenderer<ISCMResourceGroup, Resource
 
   renderElement(group: ISCMResourceGroup, index: number, templateData: ResourceGroupTemplate): void {
     const collapsed = this.isCollapsed(group);
+    templateData.container.dataset.group = group.id;
+    templateData.container.dataset.provider = group.provider.id;
 
     if (collapsed) {
       templateData.container.classList.remove('expanded');
@@ -218,11 +236,42 @@ class ResourceGroupRenderer implements IListRenderer<ISCMResourceGroup, Resource
   }
 }
 
+class TimelineEmptyRenderer implements IListRenderer<TimelineEmptyElement, HTMLElement> {
+  static readonly TEMPLATE_ID = 'timeline-empty';
+
+  get templateId(): string { return TimelineEmptyRenderer.TEMPLATE_ID; }
+
+  renderTemplate(container: HTMLElement): HTMLElement {
+    container.classList.add('timeline-empty');
+    return container;
+  }
+
+  renderElement(element: TimelineEmptyElement, index: number, templateData: HTMLElement): void {
+    templateData.textContent = element.message;
+  }
+
+  disposeTemplate(templateData: HTMLElement): void { }
+}
+
 interface CommitResourceInfo {
+  readonly hash: string;
   readonly shortHash: string;
   readonly subject: string;
   readonly author: string;
   readonly date: string;
+  readonly parents: readonly string[];
+  readonly refs: readonly CommitRefInfo[];
+  readonly isHead: boolean;
+  readonly isRemote: boolean;
+  readonly isMerge: boolean;
+}
+
+type CommitRefKind = 'local' | 'remote' | 'tag';
+
+interface CommitRefInfo {
+  readonly label: string;
+  readonly kind: CommitRefKind;
+  readonly isHead: boolean;
 }
 
 function parseCommitResourceUri(uri: string): CommitResourceInfo | undefined {
@@ -236,13 +285,170 @@ function parseCommitResourceUri(uri: string): CommitResourceInfo | undefined {
   }
 
   const params = new URLSearchParams(uri.substring(queryIndex + 1));
+  const refs: CommitRefInfo[] = [];
+  for (const rawRef of params.getAll('ref')) {
+    const isHead = rawRef === 'HEAD' || rawRef.startsWith('HEAD -> ');
+    let label = rawRef.replace(/^HEAD -> /, '');
+    let kind: CommitRefKind = 'local';
+
+    if (label.startsWith('refs/heads/')) {
+      label = label.slice('refs/heads/'.length);
+    } else if (label.startsWith('refs/remotes/')) {
+      label = label.slice('refs/remotes/'.length);
+      kind = 'remote';
+    } else if (label.startsWith('refs/tags/')) {
+      label = label.slice('refs/tags/'.length);
+      kind = 'tag';
+    } else if (label.startsWith('tag: ')) {
+      label = label.slice('tag: '.length);
+      kind = 'tag';
+    } else if (/^(origin|upstream)\//.test(label)) {
+      kind = 'remote';
+    }
+
+    if (label && (label !== 'HEAD' || isHead)) {
+      refs.push({ label, kind, isHead });
+    }
+  }
+  const parents = params.getAll('parent');
+
   return {
+    hash: params.get('hash') || '',
     shortHash: params.get('shortHash') || '',
     subject: params.get('subject') || params.get('hash') || '',
     author: params.get('author') || '',
-    date: params.get('date') || ''
+    date: params.get('date') || '',
+    parents,
+    refs,
+    isHead: refs.some(ref => ref.isHead),
+    isRemote: refs.some(ref => ref.kind === 'remote'),
+    isMerge: parents.length > 1
   };
 }
+
+type CommitGraphLayout = SCMHistoryGraphItemViewModel;
+
+const commitGraphCache = new WeakMap<ISCMResourceGroup, {
+  readonly resources: readonly ISCMResource[];
+  readonly layouts: ReadonlyMap<string, CommitGraphLayout>;
+}>();
+
+function getCommitReferenceId(ref: CommitRefInfo): string {
+  return `${ref.kind}:${ref.label}`;
+}
+
+function getCommitGraphLayouts(group: ISCMResourceGroup): ReadonlyMap<string, CommitGraphLayout> {
+  const cached = commitGraphCache.get(group);
+  if (
+    cached &&
+    cached.resources.length === group.resources.length &&
+    cached.resources.every((resource, index) => resource === group.resources[index])
+  ) {
+    return cached.layouts;
+  }
+
+  const commits = group.resources
+    .map(resource => ({ uri: resource.sourceUri, info: parseCommitResourceUri(resource.sourceUri) }))
+    .filter((entry): entry is { uri: string; info: CommitResourceInfo } => !!entry.info);
+  const colorMap = new Map<string, string | undefined>();
+  const historyItems = commits.map(({ info }) => ({
+    id: info.hash,
+    parentIds: info.parents,
+    references: [...info.refs]
+      .sort((left, right) => Number(right.isHead) - Number(left.isHead) ||
+        Number(right.kind === 'remote') - Number(left.kind === 'remote'))
+      .map(ref => ({ id: getCommitReferenceId(ref), name: ref.label }))
+  }));
+  let currentHistoryItemRef: { id: string; revision: string } | undefined;
+
+  for (const { info } of commits) {
+    for (const ref of info.refs) {
+      const refId = getCommitReferenceId(ref);
+      if (ref.isHead) {
+        colorMap.set(refId, historyItemRefColor);
+        currentHistoryItemRef ??= { id: refId, revision: info.hash };
+      } else if (ref.kind === 'remote') {
+        colorMap.set(refId, historyItemRemoteRefColor);
+      }
+    }
+  }
+
+  const viewModels = toSCMHistoryItemViewModelArray(historyItems, colorMap, currentHistoryItemRef);
+  const layouts = new Map<string, CommitGraphLayout>();
+  commits.forEach(({ uri }, index) => layouts.set(uri, viewModels[index]));
+
+  const resources = [...group.resources];
+  commitGraphCache.set(group, { resources, layouts });
+  return layouts;
+}
+
+function getCommitRefIcon(ref: CommitRefInfo): string {
+  if (ref.isHead) {
+    return 'vscode-codicons_target';
+  }
+  if (ref.kind === 'tag') {
+    return 'vscode-codicons_tag';
+  }
+  if (ref.kind === 'remote') {
+    return 'vscode-codicons_cloud';
+  }
+  return 'vscode-codicons_git_branch';
+}
+
+function getCommitRefColor(ref: CommitRefInfo): string | undefined {
+  if (ref.isHead) {
+    return historyItemRefColor;
+  }
+  return ref.kind === 'remote' ? historyItemRemoteRefColor : undefined;
+}
+
+function createCommitRefBadge(ref: CommitRefInfo, showName: boolean, count = 1): HTMLElement {
+  const badge = tag('div', { className: `commit-ref label ${ref.kind}${ref.isHead ? ' head' : ''}` });
+  badge.title = count > 1 ? `${ref.label} (${count})` : ref.label;
+  if (getCommitRefColor(ref)) {
+    badge.classList.add('colored');
+  }
+  if (count > 1) {
+    badge.appendChild(tag('span', { className: 'count', textContent: `${count}` }));
+  }
+  badge.appendChild(tag('span', { className: `icon ${getCommitRefIcon(ref)}` }));
+  if (showName) {
+    badge.appendChild(tag('span', { className: 'description', textContent: ref.label }));
+  }
+  return badge;
+}
+
+function renderCommitRefBadges(refs: readonly CommitRefInfo[]): HTMLElement {
+  const container = tag('div', { className: 'commit-refs label-container' });
+  const sortedRefs = [...refs]
+    .filter(ref => ref.label !== 'HEAD')
+    .sort((left, right) => Number(right.isHead) - Number(left.isHead) ||
+      Number(right.kind === 'remote') - Number(left.kind === 'remote'));
+  const remainingRefs = [...sortedRefs];
+
+  if (remainingRefs.length > 0 && getCommitRefColor(remainingRefs[0])) {
+    container.appendChild(createCommitRefBadge(remainingRefs.shift()!, true));
+  }
+
+  const coloredRefsByIcon = new Map<string, CommitRefInfo[]>();
+  for (const ref of remainingRefs) {
+    if (!getCommitRefColor(ref)) {
+      continue;
+    }
+
+    const icon = getCommitRefIcon(ref);
+    const refsForIcon = coloredRefsByIcon.get(icon) ?? [];
+    refsForIcon.push(ref);
+    coloredRefsByIcon.set(icon, refsForIcon);
+  }
+
+  for (const refsForIcon of coloredRefsByIcon.values()) {
+    container.appendChild(createCommitRefBadge(refsForIcon[0], false, refsForIcon.length));
+  }
+
+  return container;
+}
+
 interface ResourceTemplate {
   readonly container: HTMLElement;
   readonly name: HTMLElement;
@@ -278,6 +484,7 @@ class ResourceRenderer implements IListRenderer<ISCMResource | IResourceNode<ISC
     const isNode = ResourceTree.isResourceNode(resourceOrFolder);
     const uri = isNode ? resourceOrFolder.uri : resourceOrFolder.sourceUri;
     const commitInfo = !isNode && resourceOrFolder.contextValue === 'commit' ? parseCommitResourceUri(uri) : undefined;
+    const resourceGroup = isNode ? undefined : resourceOrFolder.resourceGroup;
     const fileName = isNode ? resourceOrFolder.name : (uri.split('/').pop() || uri);
 
     let depth = 0;
@@ -295,11 +502,13 @@ class ResourceRenderer implements IListRenderer<ISCMResource | IResourceNode<ISC
 
     templateData.container.classList.add('resource');
     templateData.container.classList.toggle('commit-resource', !!commitInfo);
+    templateData.container.classList.toggle('commit-head', !!commitInfo?.isHead);
+    templateData.container.classList.toggle('commit-remote', !!commitInfo?.isRemote && !commitInfo.isHead);
+    templateData.container.classList.toggle('commit-merge', !!commitInfo?.isMerge);
     templateData.container.style.paddingLeft = `${depth * 20}px`;
     const commitMeta = templateData.container.querySelector('.commit-meta') as HTMLElement | null;
-    const commitHash = commitMeta?.querySelector('.hash') as HTMLElement | null;
-    const commitAuthor = commitMeta?.querySelector('.author') as HTMLElement | null;
-    const commitTime = commitMeta?.querySelector('.time') as HTMLElement | null;
+    const existingRefs = templateData.container.querySelector('.commit-refs') as HTMLElement | null;
+    templateData.icon.replaceChildren();
     templateData.name.style.order = '';
     templateData.letter.style.order = '';
     templateData.icon.style.order = '';
@@ -307,37 +516,37 @@ class ResourceRenderer implements IListRenderer<ISCMResource | IResourceNode<ISC
     templateData.letter.removeAttribute('style');
     templateData.name.classList.remove('strike-through');
     templateData.name.classList.remove('commit-message');
-    if (!commitInfo && commitMeta) {
+    if (commitMeta) {
       commitMeta.remove();
+    }
+    if (!commitInfo && existingRefs) {
+      existingRefs.remove();
     }
 
     if (commitInfo) {
-      const commitDate = Date.parse(commitInfo.date);
-      templateData.icon.className = 'icon vscode-codicons_git_commit';
-      templateData.name.classList.add('commit-message');
-      templateData.name.style.order = '1';
-      templateData.letter.style.order = '3';
-      templateData.icon.style.order = '0';
-
-      let meta = commitMeta;
-      if (!meta) {
-        meta = tag('div', { className: 'commit-meta' });
-        meta.appendChild(tag('span', { className: 'hash' }));
-        meta.appendChild(tag('span', { className: 'author' }));
-        meta.appendChild(tag('span', { className: 'time' }));
-        templateData.container.insertBefore(meta, templateData.letter);
+      const graphViewModel = resourceGroup ? getCommitGraphLayouts(resourceGroup).get(uri) : undefined;
+      templateData.icon.className = 'commit-graph-container';
+      templateData.icon.classList.toggle('current', graphViewModel?.kind === 'HEAD');
+      if (graphViewModel) {
+        templateData.icon.appendChild(renderSCMHistoryItemGraph(graphViewModel));
       }
 
-      const hash = meta.querySelector('.hash') as HTMLElement;
-      const author = meta.querySelector('.author') as HTMLElement;
-      const time = meta.querySelector('.time') as HTMLElement;
+      templateData.name.classList.add('commit-message');
+
+      let refsElement = existingRefs;
+      if (!refsElement) {
+        refsElement = tag('div', { className: 'commit-refs label-container' });
+        templateData.container.insertBefore(refsElement, templateData.letter);
+      }
+      const renderedRefs = renderCommitRefBadges(commitInfo.refs);
+      refsElement.className = renderedRefs.className;
+      refsElement.replaceChildren(...Array.from(renderedRefs.childNodes));
+
       templateData.name.textContent = commitInfo.subject;
-      hash.textContent = commitInfo.shortHash ? commitInfo.shortHash.slice(0, 7) : '';
-      author.textContent = commitInfo.author;
-      time.textContent = Number.isNaN(commitDate) ? '' : fromNow(commitDate);
-      templateData.container.title = [commitInfo.author, commitInfo.date].filter(Boolean).join(' • ');
+      templateData.container.title = [commitInfo.shortHash, commitInfo.author, commitInfo.date].filter(Boolean).join(' • ');
     } else if (isNode) {
       templateData.icon.className = 'icon folder';
+      templateData.icon.classList.remove('current');
       templateData.name.textContent = fileName;
       templateData.container.removeAttribute('title');
     } else {
@@ -385,14 +594,16 @@ class ListDelegate implements IListDelegate<TreeElement> {
     } else if (isSCMSeparator(element)) {
       return 5;
     } else if (isSCMResource(element) && element.contextValue === 'commit') {
-      return 48;
+      return 22;
     } else {
       return 34;
     }
   }
 
   getTemplateId(element: TreeElement): string {
-    if (isSCMRepository(element)) {
+    if (isTimelineEmpty(element)) {
+      return TimelineEmptyRenderer.TEMPLATE_ID;
+    } else if (isSCMRepository(element)) {
       return RepositoryRenderer.TEMPLATE_ID;
     } else if (isSCMInput(element)) {
       return InputRenderer.TEMPLATE_ID;
@@ -465,6 +676,8 @@ class SCMInputWidget {
     this.id = `widget-${WIDGET_ID + 1}`;
     const inputContainer = container.appendChild(tag('div', { className: 'scm-input-container' }));
     this.inputElement = inputContainer.appendChild(tag('textarea', { className: 'input-textarea' }));
+    this.inputElement.rows = 1;
+    this.inputElement.setAttribute('aria-label', 'Commit message');
 
     Event.fromDOMEvent(this.inputElement, 'input')(() => {
       if (!this.input) {
@@ -518,11 +731,12 @@ export class SCMView extends Disposable.Disposable implements IView {
 
   private listScrollTop: number | undefined;
   private list!: CollapsableList<TreeElement>;
+  private timelineList!: CollapsableList<TreeElement>;
+  private timelineCount!: HTMLElement;
 
   private inputRenderer!: InputRenderer;
   private actionButtonRenderer!: ActionButtonRenderer;
   private collapsedResourceGroups = new Set<ISCMResourceGroup>();
-  private initializedDefaultCollapsedResourceGroups = new WeakSet<ISCMResourceGroup>();
   private expandedNodes = new Set<IResourceNode<ISCMResource, ISCMResourceGroup>>();
   private selectedResources = new Set<ISCMResource>();
 
@@ -565,9 +779,15 @@ export class SCMView extends Disposable.Disposable implements IView {
 
   render(): void {
     this.createList(this.container);
+    this.createTimelineList(this.container);
 
     this.list.onDidChangeExpansionState(this.onDidChangeExpansionState, this, this.disposables);
     this.onDidChangeExpansionState(true);
+    this.disposables.add(Event.fromDOMEvent(this.container.querySelectorAll('.list.collapsible')[0] as HTMLElement, 'click')(() => this.updateHeight()));
+    this.updateHeight();
+
+    const layoutFrame = requestAnimationFrame(() => this.updateHeight());
+    this.disposables.add(Disposable.toDisposable(() => cancelAnimationFrame(layoutFrame)));
   }
 
   private onDidChangeExpansionState(visible: boolean): void {
@@ -622,7 +842,7 @@ export class SCMView extends Disposable.Disposable implements IView {
         resourceRenderer
       ],
       {
-        allCaps: true,
+        allCaps: false,
         icon: 'indicator',
         expanded: true
       }
@@ -636,7 +856,7 @@ export class SCMView extends Disposable.Disposable implements IView {
     this._register(this.list.onDidChangeContentHeight(this.updateHeight, this));
 
     const onResize = () => {
-      this.updateHeight(this.list.contentHeight);
+      this.updateHeight();
     }
 
     window.addEventListener('resize', onResize);
@@ -645,17 +865,37 @@ export class SCMView extends Disposable.Disposable implements IView {
     }));
   }
 
-  private initializeResourceGroupCollapseState(group: ISCMResourceGroup): void {
-    if (this.initializedDefaultCollapsedResourceGroups.has(group)) {
-      return;
-    }
-
-    if (group.id === 'commits') {
-      this.collapsedResourceGroups.add(group);
-    }
-
-    this.initializedDefaultCollapsedResourceGroups.add(group);
+  private createTimelineList(container: HTMLElement): void {
+    const resourceRenderer = new ResourceRenderer(() => ViewMode.List);
+    this.timelineList = new CollapsableList(
+      'Timeline',
+      container,
+      new ListDelegate(this.inputRenderer),
+      [
+        new SCMSeparatorRenderer(),
+        new TimelineEmptyRenderer(),
+        resourceRenderer
+      ],
+      {
+        allCaps: false,
+        icon: 'indicator',
+        expanded: false
+      }
+    );
+    this.timelineList.domNode.classList.add('timeline-view');
+    this.timelineList.title.dataset.type = 'timeline-root';
+    this.timelineCount = this.timelineList.title.appendChild(tag('span', { className: 'timeline-count', textContent: '0' }));
+    this.timelineList.style(unthemedListStyles);
+    this._register(this.timelineList);
+    this._register(this.timelineList.onMouseClick(e => {
+      if (e.element && isSCMResource(e.element)) {
+        e.element.open();
+      }
+    }));
+    this._register(this.timelineList.onDidChangeContentHeight(() => this.updateHeight()));
+    this._register(this.timelineList.onDidChangeExpansionState(() => this.updateHeight()));
   }
+
   private toggleResourceGroup(group: ISCMResourceGroup): void {
     if (this.collapsedResourceGroups.has(group)) {
       this.collapsedResourceGroups.delete(group);
@@ -729,7 +969,10 @@ export class SCMView extends Disposable.Disposable implements IView {
     }
 
     for (const group of resourceGroups) {
-      this.initializeResourceGroupCollapseState(group);
+      if (group.id === 'commits') {
+        continue;
+      }
+
       if (group.resources.length === 0 && group.hideWhenEmpty) {
         continue;
       }
@@ -755,6 +998,7 @@ export class SCMView extends Disposable.Disposable implements IView {
   }
 
   private updateRepositoryElements(repository: ISCMRepository): void {
+    this.updateTimelineElements();
     const newElements = this.buildRepositoryElements(repository);
     const previousState = this.repositoryStates.get(repository);
 
@@ -824,7 +1068,9 @@ export class SCMView extends Disposable.Disposable implements IView {
   }
 
   private getElementProviderId(element: TreeElement): string | undefined {
-    if (isSCMRepository(element)) {
+    if (isTimelineEmpty(element)) {
+      return element.provider.id;
+    } else if (isSCMRepository(element)) {
       return element.provider.id;
     } else if (isSCMInput(element)) {
       return element.repository.provider.id;
@@ -868,6 +1114,7 @@ export class SCMView extends Disposable.Disposable implements IView {
 
     this.list.splice(0, this.list.length, allElements);
     this.updateListSelection();
+    this.updateTimelineElements();
   }
 
   private onDidChangeVisibleRepositories({ added, removed }: ISCMViewVisibleRepositoryChangeEvent): void {
@@ -910,6 +1157,45 @@ export class SCMView extends Disposable.Disposable implements IView {
 
       this.items.set(repository, repositoryDisposables);
     }
+
+    this.updateTimelineElements();
+  }
+
+  private updateTimelineElements(): void {
+    if (!this.timelineList) {
+      return;
+    }
+
+    const elements: TreeElement[] = [];
+    let commitCount = 0;
+    const repositories = this.scmViewService.visibleRepositories;
+
+    for (const repository of repositories) {
+      const group = repository.provider.groups.find(group => group.id === 'commits');
+      if (!group) {
+        continue;
+      }
+
+      if (elements.length > 0) {
+        elements.push({ type: 'separator' });
+      }
+
+      if (group.resources.length === 0) {
+        elements.push({
+          type: 'timeline-empty',
+          provider: repository.provider,
+          message: group.contextValue === 'timeline-error'
+            ? 'Could not load commit history. Check Git Output.'
+            : 'No commits yet.'
+        });
+      } else {
+        elements.push(...group.resources);
+        commitCount += group.resources.length;
+      }
+    }
+
+    this.timelineCount.textContent = `${commitCount}`;
+    this.timelineList.splice(0, this.timelineList.length, elements);
   }
 
   private onListSwipeRightSelect(e: IListEvent<TreeElement>): void {
@@ -1167,28 +1453,25 @@ export class SCMView extends Disposable.Disposable implements IView {
     });
   }
 
-  private updateHeight(contentHeight: number): void {
-    const repositoriesCount = this.scmViewService.repositories.length;
-    const empty = repositoriesCount === 0;
-
+  private updateHeight(): void {
     const rootHeight = this.container.getBoundingClientRect().height;
     const headerHeight = this.container.querySelector('.header')!.getBoundingClientRect().height;
     const repositoriesViewPaneElement = this.container.querySelectorAll('.list.collapsible')[0] as HTMLElement;
     const repositoriesViewHeight = repositoriesViewPaneElement?.getBoundingClientRect().height || 36;
 
-    const { dispose } = Event.fromDOMEvent(repositoriesViewPaneElement, 'click')(() => {
-      this.updateHeight(this.list.contentHeight);
-      dispose();
-    });
+    const availableHeight = Math.max(80, rootHeight - headerHeight - repositoriesViewHeight);
+    const timelineHeaderHeight = 40;
+    const changesHeaderHeight = 40;
+    const timelineMaxHeight = Math.max(timelineHeaderHeight, availableHeight - changesHeaderHeight);
+    const timelineHeight = this.timelineList.isExpanded()
+      ? Math.min(
+        timelineMaxHeight,
+        Math.min(this.timelineList.contentHeight + timelineHeaderHeight, Math.max(timelineHeaderHeight, availableHeight * 0.45))
+      )
+      : Math.min(availableHeight, timelineHeaderHeight);
 
-    const size = rootHeight - headerHeight - repositoriesViewHeight;
-    const maxSize = Math.min(contentHeight + 36, size);
-
-    if (this.list.isExpanded()) {
-      this.list.layout(empty ? Number.POSITIVE_INFINITY : maxSize);
-    } else {
-      this.list.layout(36);
-    }
+    this.list.layout(Math.max(changesHeaderHeight, availableHeight - timelineHeight));
+    this.timelineList.layout(timelineHeight);
   }
 
   override dispose(): void {

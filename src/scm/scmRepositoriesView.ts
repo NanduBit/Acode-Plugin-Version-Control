@@ -77,7 +77,7 @@ export class ScmRepositoriesView extends Disposable.Disposable implements IView 
       new ListDelegate(() => this.scmViewService.visibleRepositories),
       [new RepositoryRenderer(false, this.scmViewService, this.scmCommandService, this.scmMenuService)],
       {
-        allCaps: true,
+        allCaps: false,
         icon: 'indicator',
         expanded: true
       }

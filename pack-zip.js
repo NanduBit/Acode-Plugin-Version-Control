@@ -4,6 +4,8 @@ const jszip = require('jszip');
 
 const iconFile = path.join(__dirname, 'icon.png');
 const pluginJSON = path.join(__dirname, 'plugin.json');
+const licenseFile = path.join(__dirname, 'LICENSE');
+const noticeFile = path.join(__dirname, 'NOTICE');
 const distFolder = path.join(__dirname, 'dist');
 let readmeDotMd = path.join(__dirname, 'readme.md');
 let changelogDotMd = path.join(__dirname, 'changelogs.md');
@@ -18,6 +20,8 @@ const zip = new jszip();
 
 zip.file('icon.png', fs.readFileSync(iconFile));
 zip.file('plugin.json', fs.readFileSync(pluginJSON));
+zip.file('LICENSE', fs.readFileSync(licenseFile));
+zip.file('NOTICE', fs.readFileSync(noticeFile));
 
 if (readmeDotMd) {
   zip.file("readme.md", fs.readFileSync(readmeDotMd));

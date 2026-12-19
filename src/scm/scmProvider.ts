@@ -189,8 +189,8 @@ class SCMProvider implements ISCMProvider {
   }
 
   registerGroups(_groups: [number /* handle */, string /* id */, string /* label */, boolean | undefined /* hideWhenEmpty */, string | undefined /* contextValue */][]) {
-    const groups = _groups.map(([handle, id, label, hideWhenEmpty]) => {
-      const group = new SCMResourceGroup(this.handle, handle, this, id, label, hideWhenEmpty, this.contextValue);
+    const groups = _groups.map(([handle, id, label, hideWhenEmpty, contextValue]) => {
+      const group = new SCMResourceGroup(this.handle, handle, this, id, label, hideWhenEmpty, contextValue ?? this.contextValue);
       this._groupsByHandle[handle] = group;
       return group;
     });
@@ -206,8 +206,13 @@ class SCMProvider implements ISCMProvider {
       return;
     }
 
-    group.hideWhenEmpty = !!features.hideWhenEmpty;
-    group.contextValue = this.contextValue;
+    if ('hideWhenEmpty' in features && typeof features.hideWhenEmpty === 'boolean') {
+      group.hideWhenEmpty = features.hideWhenEmpty;
+    }
+
+    if ('contextValue' in features) {
+      group.contextValue = features.contextValue ?? this.contextValue;
+    }
   }
 
   updateGroupLabel(handle: number, label: string): void {

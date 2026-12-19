@@ -373,6 +373,8 @@ function toCommitResourceUri(commit: Commit, index: number, shortCommitLength: n
     author: commit.authorName || '',
     date: commit.commitDate ? commit.commitDate.toISOString() : ''
   });
+  commit.parents.forEach(parent => params.append('parent', parent));
+  commit.refNames?.forEach(refName => params.append('ref', refName));
 
   return `git-commit://${index.toString().padStart(5, '0')}/${commit.hash}?${params.toString()}`;
 }
@@ -741,7 +743,7 @@ export class Repository implements IDisposable {
     this._indexGroup = this._sourceControl.createResourceGroup('index', 'Staged Changes');
     this._workingTreeGroup = this._sourceControl.createResourceGroup('workingTree', 'Changes');
     this._untrackedGroup = this._sourceControl.createResourceGroup('untracked', 'Untracked Changes');
-    this._commitsGroup = this._sourceControl.createResourceGroup('commits', 'Commits');
+    this._commitsGroup = this._sourceControl.createResourceGroup('commits', 'Timeline');
 
     const updateIndexGroupVisibility = () => {
       const gitConfig = config.get('vcgit')!;
@@ -755,8 +757,7 @@ export class Repository implements IDisposable {
     Event.filter(config.onDidChangeConfiguration, (e) =>
       e.affectsConfiguration('vcgit.untrackedChanges') ||
       e.affectsConfiguration('vcgit.ignoreSubmodules') ||
-      e.affectsConfiguration('vcgit.similarityThreshold') ||
-      e.affectsConfiguration('vcgit.showCommitHistoryResourceGroup')
+      e.affectsConfiguration('vcgit.similarityThreshold')
     )(() => this.updateModelState(), this, this.disposables);
 
     const updateInputBoxVisibility = () => {
@@ -769,7 +770,7 @@ export class Repository implements IDisposable {
 
     this.mergeGroup.hideWhenEmpty = true;
     this.untrackedGroup.hideWhenEmpty = true;
-    this.commitsGroup.hideWhenEmpty = true;
+    this.commitsGroup.hideWhenEmpty = false;
 
     this.disposables.push(this._mergeGroup);
     this.disposables.push(this._indexGroup);
@@ -1716,16 +1717,16 @@ export class Repository implements IDisposable {
       this._updateResourceGroupsState(optimisticResourcesGroups);
     }
 
-    const [HEAD, remotes, submodules, worktrees, commits, rebaseCommit, mergeInProgress] = await Promise.all([
+    const [HEAD, remotes, submodules, worktrees, rebaseCommit, mergeInProgress] = await Promise.all([
       this.repository.getHEADRef(),
       this.repository.getRemotes(),
       this.repository.getSubmodules(),
       this.repository.getWorktrees(),
-      this.getRecentCommits(),
       this.getRebaseCommit(),
       this.isMergeInProgress()
     ]);
 
+    const commits = await this.getRecentCommits(HEAD);
     this._HEAD = HEAD;
     this._remotes = remotes;
     this._submodules = submodules;
@@ -1756,16 +1757,34 @@ export class Repository implements IDisposable {
     }
   }
 
-  private async getRecentCommits(): Promise<Commit[] | undefined> {
+  private async getRecentCommits(head: Branch | undefined): Promise<Commit[]> {
+    let commits: Commit[] = [];
+    let logFailed = false;
+    this.commitsGroup.contextValue = undefined;
+
     try {
-      const gitConfig = config.get('vcgit');
-      const showCommitHistoryResourceGroup = gitConfig?.showCommitHistoryResourceGroup == true;
-      if (!showCommitHistoryResourceGroup) {
-        return undefined;
-      }
-      return await this.repository.log({ maxEntries: 100, shortStats: true });
+      commits = await this.repository.log({ maxEntries: 20 });
     } catch (err: any) {
       this.logger.warn(`[Repository][getRecentCommits] Unable to read commit history: ${err.message || err}`);
+      logFailed = true;
+    }
+
+    if (commits.length > 0) {
+      return commits;
+    }
+
+    if (!head?.commit) {
+      if (logFailed) {
+        this.commitsGroup.contextValue = 'timeline-error';
+      }
+      return [];
+    }
+
+    try {
+      return [await this.repository.getCommit(head.commit)];
+    } catch (err: any) {
+      this.logger.warn(`[Repository][getRecentCommits] Unable to read HEAD commit: ${err.message || err}`);
+      this.commitsGroup.contextValue = 'timeline-error';
       return [];
     }
   }
@@ -1992,13 +2011,7 @@ export class Repository implements IDisposable {
   }
 
   private updateInputBoxPlaceholder(): void {
-    const branchName = this.headShortName;
-
-    if (branchName) {
-      this._sourceControl.inputBox.placeholder = `Message to commit on ${branchName}`;
-    } else {
-      this._sourceControl.inputBox.placeholder = 'Message to commit';
-    }
+    this._sourceControl.inputBox.placeholder = 'Commit message...';
   }
 
   private optimisticUpdateEnabled(): boolean {

@@ -14,3 +14,15 @@ Derived components and notable inclusions:
 - Git extension logic and repository model
 - Git parsing and some command handling patterns
 - Portions of folder/file structure and implementation patterns inspired by vscode extensions
+- The SCM History graph swimlane layout and SVG renderer, adapted from
+  src/vs/workbench/contrib/scm/browser/scmHistory.ts:
+  https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/scm/browser/scmHistory.ts
+
+The graph source is licensed under the MIT License. Its copyright and license
+notice are included in LICENSE.
+
+The Codicon cloud and target SVGs are from microsoft/vscode-codicons:
+https://github.com/microsoft/vscode-codicons
+Copyright (c) Microsoft Corporation. Licensed under Creative Commons
+Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/

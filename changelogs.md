@@ -1,7 +1,69 @@
 # ChangeLog
 
 
+## [4.0.0] - 2026-12-19
 
+- Refresh the Source Control experience with a reload action, responsive backend status, and a refined commit-message input.
+- Fix Git history parsing and improve Timeline sizing, commit rows, and ref badges.
+- Replace the custom Timeline graph with the upstream VS Code SCM History swimlane renderer, including merge lanes and Codicon refs.
+- Improve Termux and Alpine backend detection, path handling, and repository opening.
+- Include upstream source and icon licensing notices in the packaged plugin.
+
+## [3.9.67] - 2026-12-19
+
+- Size Timeline ref icons to match commit text and keep rounded badges compact and inline.
+
+## [3.9.66] - 2026-12-19
+
+- Replace the custom Timeline graph with the upstream VS Code SCM History swimlane renderer and Codicon refs.
+
+## [3.9.65] - 2026-12-19
+
+- Add a multicolor commit graph with merge lanes and local/remote ref badges to the Timeline.
+
+## [3.9.64] - 2026-12-19
+
+- Fix Alpine repository opening by checking bare-repository status through Git.
+
+## [3.9.63] - 2026-12-19
+
+- Resolve Acode document-provider Alpine paths to physical paths before Git repository discovery.
+
+## [3.9.62] - 2026-12-19
+
+- Keep the backend status tag on one line and move Reload beside the stacked title.
+
+## [3.9.61] - 2026-12-19
+
+- Stack the Source Control title and allow backend status tags to wrap on narrow screens.
+
+## [3.9.60] - 2026-12-19
+
+- Keep backend status tags inside the Source Control header on narrow screens.
+
+## [3.9.59] - 2026-12-19
+
+- Simplify the commit message input placeholder.
+
+## [3.9.58] - 2026-12-19
+
+- Fix the commit input styling selector so it applies to the actual input row.
+
+## [3.9.57] - 2026-12-19
+
+- Simplify Timeline rows and refine the commit message input field.
+
+## [3.9.56] - 2026-12-19
+
+- Match the Timeline to Git-style commit rows with compact ref badges and correctly sized graph markers.
+
+## [3.9.55] - 2026-12-19
+
+- Improve commit-history parsing and align Source Control controls with the native Acode touch UI.
+
+## [3.9.54] - 2026-12-19
+
+- Fix Termux Git history parsing and improve Timeline layout and touch interactions.
 
 ## [3.9.53] - 2026-12-19
 
