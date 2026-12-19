@@ -26,13 +26,30 @@
 
 ## Screenshots
 
-<p align="center">
-  <img src="https://i.ibb.co/pjmdkWpD/Screenshot-20261219-003350-Acode.jpg" width="19%" />
-  <img src="https://i.ibb.co/Xrdz3Zp6/Screenshot-20261219-003158-Acode.jpg" width="19%" />
-  <img src="https://i.ibb.co/ymbcmDcQ/Screenshot-20261219-003129-Acode.jpg" width="19%" />
-  <img src="https://i.ibb.co/fVHmkhr4/Screenshot-20261219-003118-Acode.jpg" width="19%" />
-  <img src="https://i.ibb.co/FLX9SSS7/Screenshot-20261219-000249-Acode.jpg" width="19%" />
-</p>
+<details>
+<summary>   📸 View Screenshots</summary>
+
+<br>
+
+<img src="https://i.ibb.co/xtY5jY9r/Screenshot-20261219-191851-Acode.jpg" width="100%">
+
+<br>
+
+<img src="https://i.ibb.co/kVBGSnZk/Screenshot-20261219-191713-Acode.jpg" width="100%">
+
+<br>
+
+<img src="https://i.ibb.co/DX62fjT/Screenshot-20261219-191640-Acode.jpg" width="100%">
+
+<br>
+
+<img src="https://i.ibb.co/8LN4y3Yb/Screenshot-20261219-191620-Acode.jpg" width="100%">
+
+<br>
+
+<img src="https://i.ibb.co/V0Hdsp2d/Screenshot-20261219-191335-Acode.jpg" width="100%">
+
+</details>
 
 ## Requirements
 
