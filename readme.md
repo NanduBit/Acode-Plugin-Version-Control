@@ -19,7 +19,7 @@
 > [!IMPORTANT]
 > If you have the [Git SCM](https://acode.app/plugin/acode.plugin.version.control.gitpro) plugin installed, uninstall it first. This plugin replaces it.
 
-> [!WARNING]
+> [!CAUTION]
 > Termux mode requires [AcodeX - Terminal Emulator](https://github.com/bajrangCoder/acode-plugin-acodex/tree/main). Follow the AcodeX plugin documentation to set it up.
 
 **GIT SCM with Termux** lets you choose whether Git commands run in Termux or in Acode's Alpine environment. Termux is the default.
@@ -27,11 +27,11 @@
 ## Screenshots
 
 <p align="center">
-  <img src="https://i.postimg.cc/nXtRRdb2/Screenshot-20261219-003350-Acode.jpg" width="18%" />
-  <img src="https://i.postimg.cc/nXYd6vp2/Screenshot-20261219-003158-Acode.jpg" width="18%" />
-  <img src="https://i.postimg.cc/Bjchdx4w/Screenshot-20261219-003129-Acode.jpg" width="18%" />
-  <img src="https://i.postimg.cc/qNXm984F/Screenshot-20261219-003118-Acode.jpg" width="18%" />
-  <img src="https://i.postimg.cc/5XqPZwbP/Screenshot-20261219-000249-Acode.jpg" width="18%" />
+  <img src="https://i.ibb.co/pjmdkWpD/Screenshot-20261219-003350-Acode.jpg" width="19%" />
+  <img src="https://i.ibb.co/Xrdz3Zp6/Screenshot-20261219-003158-Acode.jpg" width="19%" />
+  <img src="https://i.ibb.co/ymbcmDcQ/Screenshot-20261219-003129-Acode.jpg" width="19%" />
+  <img src="https://i.ibb.co/fVHmkhr4/Screenshot-20261219-003118-Acode.jpg" width="19%" />
+  <img src="https://i.ibb.co/FLX9SSS7/Screenshot-20261219-000249-Acode.jpg" width="19%" />
 </p>
 
 ## Requirements
@@ -40,10 +40,10 @@
 
 Set **Git: Execution Backend** in the plugin settings. The default is `termux`. Reload GIT SCM after changing it.
 
-| Backend | Git runs in | Choose it if |
-| --- | --- | --- |
-| `termux` (default) | Termux, through AcodeX | You already use Git and SSH keys in Termux |
-| `alpine` | Acode's Alpine environment, through Acode's native executor | You want Acode's login prompts and commit-message editor |
+| Backend            | Git runs in                                                 | Choose it if                                             |
+| ------------------ | ----------------------------------------------------------- | -------------------------------------------------------- |
+| `termux` (default) | Termux, through AcodeX                                      | You already use Git and SSH keys in Termux               |
+| `alpine`           | Acode's Alpine environment, through Acode's native executor | You want Acode's login prompts and commit-message editor |
 
 A few rules apply to both backends:
 
@@ -64,13 +64,13 @@ A few rules apply to both backends:
 
 ### Troubleshooting
 
-| Symptom | Cause | Fix |
-| --- | --- | --- |
+| Symptom                                              | Cause                                                            | Fix                                                                                                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Source Control is paused and says AXS is unavailable | The AXS server isn't running, or it points to a non-Termux shell | Start the AcodeX server in Termux (see the AcodeX docs), or switch the backend to `alpine`. The plugin keeps checking every 5 seconds. |
-| Source Control is paused for the folder's location | The opened folder is in the other environment | Open a folder that lives in the environment matching your backend, or change the backend. |
-| Authenticated pull or push fails in Termux mode | Termux mode can't show login prompts | Set up credentials or SSH keys in Termux. |
-| A clone or push times out in Termux mode | Termux commands stop after 30 seconds | Run the operation directly in Termux. |
-| Backend change has no effect | Settings haven't been reloaded | Reload GIT SCM. |
+| Source Control is paused for the folder's location   | The opened folder is in the other environment                    | Open a folder that lives in the environment matching your backend, or change the backend.                                              |
+| Authenticated pull or push fails in Termux mode      | Termux mode can't show login prompts                             | Set up credentials or SSH keys in Termux.                                                                                              |
+| A clone or push times out in Termux mode             | Termux commands stop after 30 seconds                            | Run the operation directly in Termux.                                                                                                  |
+| Backend change has no effect                         | Settings haven't been reloaded                                   | Reload GIT SCM.                                                                                                                        |
 
 ## Features
 
@@ -89,11 +89,11 @@ See [Git support in Acode](https://github.com/NanduBit/acode-plugin-version-cont
 
 The plugin follows a **Shell → Parse → Render** workflow, the same architecture as the VS Code Git extension.
 
-| Stage | Responsibility |
-| --- | --- |
-| **Shell** | Runs Git commands in the selected environment (Termux or Acode Alpine) |
-| **Parse** | Turns stdout and stderr into internal models |
-| **Render** | Displays those models in the UI (resource state, decorations, views) |
+| Stage      | Responsibility                                                         |
+| ---------- | ---------------------------------------------------------------------- |
+| **Shell**  | Runs Git commands in the selected environment (Termux or Acode Alpine) |
+| **Parse**  | Turns stdout and stderr into internal models                           |
+| **Render** | Displays those models in the UI (resource state, decorations, views)   |
 
 ## API
 
@@ -153,7 +153,7 @@ For the complete reference, see the [API documentation](/docs/api-reference.md).
 
 ## Contributing
 
-Contributions are welcome. Feel free to open a pull request.
+Contributions are welcome. Feel free to open a pull request in your imaginary world where this repo was public 🤣✌️.
 
 ## Credits & Attribution
 

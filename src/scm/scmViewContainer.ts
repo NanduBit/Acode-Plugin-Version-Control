@@ -54,6 +54,19 @@ export class SCMViewContainer extends ViewContainer {
     const title = header.appendChild(tag('div', { className: 'title' }));
     title.appendChild(tag('span', { innerText: 'Source Control' }));
     const actions = title.appendChild(tag('div', { className: 'actions' }));
+    const reloadButton = actions.appendChild(tag('button', {
+      className: 'reload-button',
+      type: 'button',
+      title: 'Reload Acode to restart GIT SCM',
+      'aria-label': 'Reload Acode to restart GIT SCM'
+    }));
+    reloadButton.appendChild(tag('span', { className: 'icon vscode-codicons_sync' }));
+    reloadButton.addEventListener('click', async () => {
+      const confirm = acode.require('confirm');
+      if (await confirm('Reload GIT SCM', 'Acode will reload to restart the extension. Save any unsaved work before continuing.')) {
+        window.location.reload();
+      }
+    });
     this.backendIndicator = actions.appendChild(tag('span', { className: 'backend-indicator' }));
     this.backendIndicator.setAttribute('role', 'status');
     this.updateBackendIndicator();

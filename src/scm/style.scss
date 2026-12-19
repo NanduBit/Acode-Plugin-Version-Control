@@ -20,6 +20,22 @@
         align-items: center;
       }
 
+      .reload-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--primary-text-color);
+        cursor: pointer;
+
+        &:active {
+          background: var(--button-active-color);
+        }
+      }
+
       .backend-indicator {
         margin-left: 8px;
         padding: 3px 7px;
