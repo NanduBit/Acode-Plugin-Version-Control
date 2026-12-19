@@ -25,7 +25,12 @@
   "minVersionCode": 290,
   "license": "MIT",
   "changelogs": "changelogs.md",
-  "keywords": ["Version Control", "Git", "Source Control", "SCM"],
+  "keywords": [
+    "Version Control",
+    "Git",
+    "Source Control",
+    "SCM"
+  ],
   "price": 30,
   "author": {
     "name": "NanduBit",
