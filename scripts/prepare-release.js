@@ -73,7 +73,7 @@ const previousTag = process.env.PREVIOUS_TAG || "";
 let version = sourceVersion;
 
 if (previousTag) {
-  const previousVersionString = previousTag.replace(/^v/, "");
+  const previousVersionString = process.env.PREVIOUS_VERSION || previousTag.replace(/^v/, "");
   const previousVersion = parseVersion(previousVersionString);
   if (compareVersions(sourceVersion, previousVersion) <= 0) {
     version = [...previousVersion];
