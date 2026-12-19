@@ -1,9 +1,6 @@
 name: Publish Acode plugin
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
