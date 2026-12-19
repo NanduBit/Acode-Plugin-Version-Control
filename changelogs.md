@@ -1,6 +1,11 @@
 # ChangeLog
 
 
+
+## [3.9.52] - 2026-12-19
+
+- Update version badge in README
+
 ## [3.9.51] - 2026-12-19
 
 - Remove GitHub Issues link from README
