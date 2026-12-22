@@ -31,27 +31,31 @@
 ## Screenshots
 
 <details>
-<summary>   📸 View Screenshots</summary>
+<summary>📸 View Screenshots</summary>
 
 <br>
 
-<img src="https://i.ibb.co/xtY5jY9r/Screenshot-20261219-191851-Acode.jpg" width="100%">
+<div align="center">
 
-<br>
+<img src="https://i.ibb.co/xtY5jY9r/Screenshot-20261219-191851-Acode.jpg" width="85%" alt="Git SCM Screenshot 1">
 
-<img src="https://i.ibb.co/kVBGSnZk/Screenshot-20261219-191713-Acode.jpg" width="100%">
+<br><br>
 
-<br>
+<img src="https://i.ibb.co/kVBGSnZk/Screenshot-20261219-191713-Acode.jpg" width="85%" alt="Git SCM Screenshot 2">
 
-<img src="https://i.ibb.co/DX62fjT/Screenshot-20261219-191640-Acode.jpg" width="100%">
+<br><br>
 
-<br>
+<img src="https://i.ibb.co/DX62fjT/Screenshot-20261219-191640-Acode.jpg" width="85%" alt="Git SCM Screenshot 3">
 
-<img src="https://i.ibb.co/8LN4y3Yb/Screenshot-20261219-191620-Acode.jpg" width="100%">
+<br><br>
 
-<br>
+<img src="https://i.ibb.co/8LN4y3Yb/Screenshot-20261219-191620-Acode.jpg" width="85%" alt="Git SCM Screenshot 4">
 
-<img src="https://i.ibb.co/V0Hdsp2d/Screenshot-20261219-191335-Acode.jpg" width="100%">
+<br><br>
+
+<img src="https://i.ibb.co/V0Hdsp2d/Screenshot-20261219-191335-Acode.jpg" width="85%" alt="Git SCM Screenshot 5">
+
+</div>
 
 </details>
 
