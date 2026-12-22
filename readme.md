@@ -95,7 +95,7 @@ A few rules apply to both backends:
 
 ## Features
 
-See [Git support in Acode](https://github.com/NanduBit/acode-plugin-version-control-gitpro/blob/main/docs/overview.md) for the full feature list.
+See [Git support in Acode](https://github.com/NanduBit/Acode-Plugin-Version-Control/blob/main/docs/overview.md) for the full feature list.
 
 ## Installation
 
