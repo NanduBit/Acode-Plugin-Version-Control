@@ -31,7 +31,14 @@
     "Version Control",
     "Git",
     "Source Control",
-    "SCM"
+    "SCM",
+    "Termux",
+    "Termux Git",
+    "Github",
+    "Respository",
+    "Repo",
+    "Push",
+    "Fork"
   ],
   "price": 0,
   "author": {
