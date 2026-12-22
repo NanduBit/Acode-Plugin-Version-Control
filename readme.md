@@ -174,7 +174,7 @@ For the complete reference, see the [API documentation](/docs/api-reference.md).
 
 ## Contributing
 
-Contributions are welcome. Feel free to open a pull request in your imaginary world where this repo was public 🤣✌️.
+Contributions are welcome. Feel free to open a pull request!
 
 ## Credits & Attribution
 
@@ -192,6 +192,14 @@ Maintained by [@NanduBit](https://github.com/NanduBit) • nandufrlol@gmail.com
 ## Support
 
 - **Email:** nandufrlol@gmail.com
+
+
+
+## Contributors
+
+<a href="https://github.com/NanduBit/Acode-Plugin-Version-Control/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=NanduBit/Acode-Plugin-Version-Control" />
+</a>
 
 ---
 
