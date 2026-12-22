@@ -3,10 +3,10 @@
   
   
 # GIT SCM with Termux
-
-![Version](https://img.shields.io/badge/version-4.0.2-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Acode](https://img.shields.io/badge/Acode-Compatible-orange.svg)
+![Version](https://img.shields.io/github/v/release/NanduBit/Acode-Plugin-Version-Control?style=flat)
+![License](https://img.shields.io/github/license/NanduBit/Acode-Plugin-Version-Control?style=flat)
+![Last Commit](https://img.shields.io/github/last-commit/NanduBit/Acode-Plugin-Version-Control?style=flat)
+![Repo Size](https://img.shields.io/github/repo-size/NanduBit/Acode-Plugin-Version-Control?style=flat)
 
 **Professional Git integration for the Acode editor, running in Termux or Acode's Alpine environment.**
 
