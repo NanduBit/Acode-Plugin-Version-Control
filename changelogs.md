@@ -2,6 +2,14 @@
 
 
 
+
+## [4.0.2] - 2026-12-22
+
+- Revise contribution section in README
+- Update repository links after rename
+- Fix JSON formatting in plugin.json
+- Set plugin price to 0
+
 ## [4.0.1] - 2026-12-19
 
 - Update version badge to 4.0.1

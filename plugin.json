@@ -3,7 +3,7 @@
   "id": "com.nandubit.acode.git_scm_with_termux",
   "name": "GIT SCM with Termux",
   "main": "main.js",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "icon": "icon.png",
   "files": [
     "assets/vscode-codicons_source_control.svg",
